@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="OnlineStory">
+  <rect width="32" height="32" rx="6" fill="#17130f"/>
+  <path fill="#b98f65" d="M4 8.2h24v16.2c-4 1.3-7.8.2-12-1.2-4.2 1.4-8 2.5-12 1.2V8.2z"/>
+  <path fill="#f3eee5" d="M6.2 10.2H14.2v12.4c-2.5.7-5.1 1.05-8 .3V10.2z"/>
+  <path fill="#e8d8c1" d="M17.8 10.2H25.8v12.7c-2.9.75-5.5.4-8-.3V10.2z"/>
+</svg>
