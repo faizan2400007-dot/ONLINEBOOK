@@ -1,3 +1,27 @@
 {
-  "installCommand": "npm install --omit=dev --no-audit --no-fund"
+  "installCommand": "npm install --omit=dev --no-audit --no-fund",
+  "redirects": [
+    { "source": "/secret-chat", "destination": "/", "permanent": false },
+    {
+      "source": "/secret-chat-app/:path*",
+      "has": [{ "type": "header", "key": "sec-fetch-dest", "value": "document" }],
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/secret-chat-app",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/secret-chat-app/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ]
 }

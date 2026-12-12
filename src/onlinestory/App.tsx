@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { openChat } from './chat-store'
 import { Link as RouterLink, useNavigate, useParams as useRouterParams, useSearch } from '@tanstack/react-router'
 import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Menu, Search, SlidersHorizontal, Sun, Moon, Type, X } from 'lucide-react'
 import { getSaved, toggleSaved, getProgress, saveProgress } from './lib/storage'
@@ -208,7 +209,7 @@ export function Header() {
                     setSearchClosing(false)
                     setSearchQuery('')
                     setPortalActive(false)
-                    navigate({ to: '/secret-chat' as never })
+                    openChat()
                   }, 420)
                 }
               }}
@@ -258,6 +259,7 @@ function BookCard({ book, savedIds, onToggleSave }: { book: LiveBook; savedIds: 
     <article className="book-card">
       <div className="book-card-art" onClick={() => navigate({ to: '/book/$slug', params: { slug: book.slug } })}>
         <Cover book={book} />
+        <span className="card-glow" aria-hidden="true" />
         <div className="book-card-quick"><span>Read story</span><ArrowRight size={13} /></div>
         <button
           className={`save-button ${saved ? 'saved' : ''}`}

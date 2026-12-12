@@ -3,7 +3,7 @@
   "name": "Our Chat",
   "short_name": "Our Chat",
   "description": "A private chat, made with love.",
-  "start_url": "/secret-chat",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

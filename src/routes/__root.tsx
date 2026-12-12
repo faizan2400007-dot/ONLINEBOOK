@@ -5,6 +5,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { AuthProvider as StoryAuthProvider } from "@/onlinestory/auth/AuthProvider";
 import { Header, NotFound } from "@/onlinestory/App";
 import { useMotion } from "@/onlinestory/motion";
+import { SecretChatOverlay } from "@/onlinestory/SecretChatOverlay";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "OnlineStory";
@@ -50,8 +51,8 @@ export const Route = createRootRoute({
 
 function RootLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const reading = pathname.startsWith("/read/") || pathname.startsWith("/secret-chat");
-  useMotion(!pathname.startsWith("/secret-chat"));
+  const reading = pathname.startsWith("/read/");
+  useMotion(true);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -64,6 +65,7 @@ function RootLayout() {
             <ScrollReset />
             {!reading && <Header />}
             <Outlet />
+            <SecretChatOverlay />
           </StoryAuthProvider>
         </AuthProvider>
         <Scripts />

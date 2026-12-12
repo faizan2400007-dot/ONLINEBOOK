@@ -130,7 +130,7 @@ self.addEventListener('push', (event) => {
     badge: data.badge || '/icons/badge-72.png',
     tag: tag,
     renotify: true,
-    data: { url: data.url || '/secret-chat', messageId: data.messageId || tag },
+    data: { url: data.url || '/', messageId: data.messageId || tag },
   };
 
   event.waitUntil(
@@ -165,7 +165,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(
-    (event.notification.data && event.notification.data.url) || '/secret-chat',
+    (event.notification.data && event.notification.data.url) || '/',
     self.location.origin,
   ).href;
 
