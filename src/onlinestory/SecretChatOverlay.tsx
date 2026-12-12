@@ -45,6 +45,32 @@ export function SecretChatOverlay() {
     window.setTimeout(() => closeChat(), 260)
   }, [])
 
+  // While Habiba is actually looking at the unlocked chat, mark it as seen so
+  // the header dot stays off. The lock screen and a hidden tab do not count.
+  useEffect(() => {
+    if (!open) return
+    let viewing = false
+    const send = () => void fetch('/api/pulse', { method: 'POST', keepalive: true }).catch(() => {})
+    const tick = () => {
+      try {
+        const composer = frameRef.current?.contentDocument?.querySelector('[data-testid="chat-composer"]')
+        viewing =
+          !!composer &&
+          document.visibilityState === 'visible' &&
+          localStorage.getItem('hb_chat_sender') !== 'faizan'
+        if (viewing) send()
+      } catch {
+        viewing = false // storage or frame unavailable
+      }
+    }
+    const timer = window.setInterval(tick, 2000)
+    return () => {
+      window.clearInterval(timer)
+      // leaving the chat: one last mark (the frame is already gone by now)
+      if (viewing && document.visibilityState === 'visible') send()
+    }
+  }, [open])
+
   // The chat's own header arrow ("Back to lock screen") should leave the chat
   // entirely and land on the home screen. The iframe is same-origin, so we
   // intercept that click in the capture phase.

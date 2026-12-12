@@ -16,6 +16,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MyBooksRouteImport } from './routes/my-books'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SecretChatRouteImport } from './routes/secret-chat'
+import { Route as ApiPulseRouteImport } from './routes/api/pulse'
 import { Route as BookSlugRouteImport } from './routes/book/$slug'
 import { Route as ReadSlugRouteImport } from './routes/read/$slug'
 
@@ -54,6 +55,11 @@ const SecretChatRoute = SecretChatRouteImport.update({
   path: '/secret-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPulseRoute = ApiPulseRouteImport.update({
+  id: '/api/pulse',
+  path: '/api/pulse',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BookSlugRoute = BookSlugRouteImport.update({
   id: '/book/$slug',
   path: '/book/$slug',
@@ -73,6 +79,7 @@ export interface FileRoutesByFullPath {
   '/my-books': typeof MyBooksRoute
   '/profile': typeof ProfileRoute
   '/secret-chat': typeof SecretChatRoute
+  '/api/pulse': typeof ApiPulseRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
 }
@@ -84,6 +91,7 @@ export interface FileRoutesByTo {
   '/my-books': typeof MyBooksRoute
   '/profile': typeof ProfileRoute
   '/secret-chat': typeof SecretChatRoute
+  '/api/pulse': typeof ApiPulseRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
 }
@@ -96,6 +104,7 @@ export interface FileRoutesById {
   '/my-books': typeof MyBooksRoute
   '/profile': typeof ProfileRoute
   '/secret-chat': typeof SecretChatRoute
+  '/api/pulse': typeof ApiPulseRoute
   '/book/$slug': typeof BookSlugRoute
   '/read/$slug': typeof ReadSlugRoute
 }
@@ -109,6 +118,7 @@ export interface FileRouteTypes {
     | '/my-books'
     | '/profile'
     | '/secret-chat'
+    | '/api/pulse'
     | '/book/$slug'
     | '/read/$slug'
   fileRoutesByTo: FileRoutesByTo
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/my-books'
     | '/profile'
     | '/secret-chat'
+    | '/api/pulse'
     | '/book/$slug'
     | '/read/$slug'
   id:
@@ -131,6 +142,7 @@ export interface FileRouteTypes {
     | '/my-books'
     | '/profile'
     | '/secret-chat'
+    | '/api/pulse'
     | '/book/$slug'
     | '/read/$slug'
   fileRoutesById: FileRoutesById
@@ -143,6 +155,7 @@ export interface RootRouteChildren {
   MyBooksRoute: typeof MyBooksRoute
   ProfileRoute: typeof ProfileRoute
   SecretChatRoute: typeof SecretChatRoute
+  ApiPulseRoute: typeof ApiPulseRoute
   BookSlugRoute: typeof BookSlugRoute
   ReadSlugRoute: typeof ReadSlugRoute
 }
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SecretChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pulse': {
+      id: '/api/pulse'
+      path: '/api/pulse'
+      fullPath: '/api/pulse'
+      preLoaderRoute: typeof ApiPulseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/book/$slug': {
       id: '/book/$slug'
       path: '/book/$slug'
@@ -223,6 +243,7 @@ const rootRouteChildren: RootRouteChildren = {
   MyBooksRoute: MyBooksRoute,
   ProfileRoute: ProfileRoute,
   SecretChatRoute: SecretChatRoute,
+  ApiPulseRoute: ApiPulseRoute,
   BookSlugRoute: BookSlugRoute,
   ReadSlugRoute: ReadSlugRoute,
 }

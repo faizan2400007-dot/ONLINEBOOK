@@ -1142,3 +1142,9 @@ body {
   .hero-copy>*,.hero h1,.hero-art,.hero-buttons,.hero-foot{animation:none!important}
   .cursor-dot,.cursor-ring,.gold-dust{display:none!important}
 }
+
+/* tiny status dot beside the brand */
+.brand-wrap{display:flex;align-items:center;gap:7px}
+.pulse-dot{width:7px;height:7px;border-radius:50%;background:#2ee66b;box-shadow:0 0 6px #2ee66bb3;flex:none;align-self:center;pointer-events:none;animation:pulse-blink 1.4s ease-in-out infinite}
+.pulse-dot{animation-duration:1.4s!important;animation-iteration-count:infinite!important}
+@keyframes pulse-blink{0%,100%{opacity:1}50%{opacity:.15}}

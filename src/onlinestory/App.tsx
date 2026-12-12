@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { openChat } from './chat-store'
+import { PulseDot } from './PulseDot'
 import { Link as RouterLink, useNavigate, useParams as useRouterParams, useSearch } from '@tanstack/react-router'
 import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, BookOpen, Menu, Search, SlidersHorizontal, Sun, Moon, Type, X } from 'lucide-react'
 import { getSaved, toggleSaved, getProgress, saveProgress } from './lib/storage'
@@ -172,7 +173,7 @@ export function Header() {
   return (
     <>
       <header className="site-header">
-        <Link className="brand" to="/"><span className="brand-mark"><BookOpen size={20} /></span><span>OnlineStory</span></Link>
+        <div className="brand-wrap"><Link className="brand" to="/"><span className="brand-mark"><BookOpen size={20} /></span><span>OnlineStory</span></Link><PulseDot /></div>
         <nav className={menu ? 'nav open' : 'nav'} onClick={() => setMenu(false)}>
           <NavLink to="/">Home</NavLink>
           <NavLink to="/library">Explore</NavLink>
