@@ -1,0 +1,133 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Secret chat performance
+   The chat is a same-origin iframe, so it shares the main thread with the book
+   site. While it is open we freeze everything underneath it. chat-store.ts puts
+   `chat-open` on <html> the moment the chat opens and removes it on close.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* 1. Stop every CSS animation of the page underneath (state is kept, so nothing
+      replays or jumps when you come back). The chat's own loader keeps running. */
+html.chat-open *,
+html.chat-open *::before,
+html.chat-open *::after {
+  animation-play-state: paused !important;
+  will-change: auto !important;
+}
+html.chat-open .secret-chat-shell,
+html.chat-open .secret-chat-shell *,
+html.chat-open .secret-chat-shell *::before,
+html.chat-open .secret-chat-shell *::after {
+  animation-play-state: running !important;
+}
+
+/* 2. Don't paint the page underneath at all (the chat is opaque and covers it).
+      Layout is kept, so scroll position is exactly where you left it.
+      While the chat fades out we show the page again so there is no blank flash. */
+html.chat-open:not(:has(.secret-chat-shell.is-leaving)) body > * {
+  visibility: hidden;
+}
+html.chat-open .secret-chat-shell,
+html.chat-open .secret-chat-shell * {
+  visibility: visible;
+}
+
+/* 3. Page-level extras that have no business running behind the chat. */
+html.chat-open .gold-dust,
+html.chat-open .scroll-progress,
+html.chat-open .cursor-dot,
+html.chat-open .cursor-ring {
+  display: none !important;
+}
+
+/* 4. Cheaper enter / leave for the chat itself: opacity only. The old versions
+      scaled and blurred a full-screen iframe, which is very expensive. */
+html .secret-chat-shell {
+  contain: layout paint style;
+  animation: chat-enter-fast 0.22s ease both;
+}
+html .secret-chat-shell.is-leaving {
+  animation: chat-leave-fast 0.2s ease both;
+  pointer-events: none;
+}
+html .secret-chat-frame {
+  transform: none;
+  transition: opacity 0.3s ease;
+}
+html .secret-chat-shell.is-loaded .secret-chat-frame {
+  transform: none;
+}
+@keyframes chat-enter-fast {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes chat-leave-fast {
+  to { opacity: 0; }
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Site-wide smoothness
+   These animations repaint large areas on every frame (they animate
+   background-position, blur filters or gradient-clipped text). They are the
+   main reason the site feels heavy, so they are switched off. Everything that
+   only moves with transform / opacity (floating books, sparkles, orbits,
+   hover effects, entrance animations) is left exactly as it was.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* Hero aurora: panning three huge gradients forces a full repaint every frame. */
+html .hero {
+  animation: none;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0;
+}
+
+/* Soft glow behind the hero: animating a blur filter is very costly. */
+html .window-glow {
+  animation: none !important;
+  filter: blur(8px);
+}
+
+/* Gold gradient text: keep the gold, stop animating the gradient position. */
+html .hero h1 em,
+html .section h2 em,
+html .category-section h2 em,
+html .feature-story h2 em,
+html .about-section h2 em,
+html .writer-cta h2 em,
+html .search-overlay-heading em {
+  animation: none !important;
+  background-position: 30% 0;
+}
+
+/* Shimmer strip + shimmer on every book cover while images load. */
+html .intro-strip {
+  animation: none;
+  background-image: none;
+}
+html .book-cover-img {
+  animation: none !important;
+}
+
+/* The header blur re-samples everything behind it on every scroll frame. */
+html .site-header {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #17130f !important;
+}
+html .reader-top {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Phones: no decorative infinite motion behind the content at all. */
+@media (hover: none), (pointer: coarse) {
+  html .hero-orbit,
+  html .hero-spark,
+  html .intro-star,
+  html .editorial-note-mark,
+  html .about-mark,
+  html .writer-cta::after,
+  html .feature-story-copy::after,
+  html .hero::after {
+    animation: none !important;
+  }
+}
