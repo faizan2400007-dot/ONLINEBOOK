@@ -9,10 +9,33 @@ import { useSyncExternalStore } from 'react'
 let open = false
 let pushedEntry = false
 const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
+
+/**
+ * Mirror the open state onto <html class="chat-open"> straight away. The CSS in
+ * onlinestory-chat-perf.css uses it to freeze every animation of the book site
+ * underneath, so the chat (a same-origin iframe that shares this page's main
+ * thread) gets the whole thread to itself.
+ */
+function syncRootClass() {
+  if (typeof document === 'undefined') return
+  document.documentElement.classList.toggle('chat-open', open)
+}
+
+const emit = () => {
+  syncRootClass()
+  listeners.forEach((l) => l())
+}
 
 export function isChatOpen() {
   return open
+}
+
+/** Subscribe to open/close changes (used by the motion loops to pause themselves). */
+export function subscribeChat(cb: () => void) {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
 }
 
 export function openChat() {

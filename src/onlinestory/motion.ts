@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isChatOpen, subscribeChat } from './chat-store'
 
 /**
  * OnlineStory motion layer.
@@ -14,6 +15,10 @@ import { useEffect } from 'react'
  * independent `translate` / `scale` properties in CSS, so it never fights the
  * existing `transform`-based hover effects. Everything is skipped for users who
  * prefer reduced motion, and touch devices skip the pointer effects.
+ *
+ * Performance: every continuous loop (cursor halo, gold dust) stops completely
+ * while the secret chat is open or the tab is hidden, and the cursor loop also
+ * goes idle by itself once the pointer stops moving.
  */
 
 const REVEAL_SELECTORS = [
@@ -82,6 +87,8 @@ export function useMotion(enabled = true) {
       mutationQueued = true
       requestAnimationFrame(() => {
         mutationQueued = false
+        // Nothing to animate while the chat covers the page.
+        if (isChatOpen()) return
         register(document)
       })
     })
@@ -189,11 +196,23 @@ function startPointerFx(root: HTMLElement) {
   let px = 0, py = 0       // parallax (eased)
   let tpx = 0, tpy = 0
   let raf = 0
-  let running = true
+  let alive = true
 
   const HOT = 'a, button, [role="button"], input, select, textarea, label, .book-card-art, .genre-tile, .search-chip'
 
+  // The loop only runs when it has something to do: not while the chat is open,
+  // not while the tab is hidden, and it parks itself once everything has settled.
+  const canRun = () => alive && !document.hidden && !isChatOpen()
+  const start = () => {
+    if (!raf && canRun()) raf = requestAnimationFrame(tick)
+  }
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
+  }
+
   const move = (e: PointerEvent) => {
+    if (isChatOpen()) return
     tx = e.clientX
     ty = e.clientY
     tpx = (e.clientX / window.innerWidth - 0.5) * 2
@@ -201,6 +220,7 @@ function startPointerFx(root: HTMLElement) {
     root.classList.add('cursor-on')
     const hot = (e.target as Element | null)?.closest?.(HOT)
     root.classList.toggle('cursor-hot', !!hot)
+    start()
   }
   const down = () => root.classList.add('cursor-down')
   const up = () => root.classList.remove('cursor-down')
@@ -208,8 +228,9 @@ function startPointerFx(root: HTMLElement) {
     if (!e.relatedTarget) root.classList.remove('cursor-on')
   }
 
-  const tick = () => {
-    if (!running) return
+  function tick() {
+    raf = 0
+    if (!canRun()) return
     rx += (tx - rx) * 0.16
     ry += (ty - ry) * 0.16
     px += (tpx - px) * 0.06
@@ -218,20 +239,22 @@ function startPointerFx(root: HTMLElement) {
     ring.style.transform = `translate3d(${rx}px,${ry}px,0)`
     root.style.setProperty('--px', px.toFixed(3))
     root.style.setProperty('--py', py.toFixed(3))
-    root.classList.toggle('chat-open', !!document.querySelector('.secret-chat-shell'))
-    raf = requestAnimationFrame(tick)
+    const settled =
+      Math.abs(tx - rx) < 0.1 &&
+      Math.abs(ty - ry) < 0.1 &&
+      Math.abs(tpx - px) < 0.001 &&
+      Math.abs(tpy - py) < 0.001
+    if (!settled) raf = requestAnimationFrame(tick) // otherwise sleep until the next pointer move
   }
-  raf = requestAnimationFrame(tick)
 
   const vis = () => {
-    if (document.hidden) {
-      running = false
-      cancelAnimationFrame(raf)
-    } else if (!running) {
-      running = true
-      raf = requestAnimationFrame(tick)
-    }
+    if (document.hidden) stop()
+    else start()
   }
+  const unsubChat = subscribeChat(() => {
+    if (isChatOpen()) stop()
+    else start()
+  })
 
   window.addEventListener('pointermove', move, { passive: true })
   window.addEventListener('pointerdown', down, { passive: true })
@@ -240,8 +263,9 @@ function startPointerFx(root: HTMLElement) {
   document.addEventListener('visibilitychange', vis)
 
   return () => {
-    running = false
-    cancelAnimationFrame(raf)
+    alive = false
+    stop()
+    unsubChat()
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerdown', down)
     window.removeEventListener('pointerup', up)
@@ -249,7 +273,8 @@ function startPointerFx(root: HTMLElement) {
     document.removeEventListener('visibilitychange', vis)
     dot.remove()
     ring.remove()
-    root.classList.remove('cursor-on', 'cursor-hot', 'cursor-down', 'chat-open')
+    // `chat-open` is owned by chat-store.ts, so it is deliberately not touched here.
+    root.classList.remove('cursor-on', 'cursor-hot', 'cursor-down')
     root.style.removeProperty('--px')
     root.style.removeProperty('--py')
   }
@@ -273,7 +298,7 @@ function startGoldDust() {
   let motes: Mote[] = []
   let mx = -999, my = -999
   let raf = 0
-  let running = true
+  let alive = true
 
   const spawn = (initial: boolean): Mote => ({
     x: Math.random() * w,
@@ -298,60 +323,73 @@ function startGoldDust() {
   resize()
 
   let t0 = performance.now()
+  const canRun = () => alive && !document.hidden && !isChatOpen()
+
   const frame = (now: number) => {
-    if (!running) return
+    raf = 0
+    if (!canRun()) return
     const dt = Math.min(2.5, (now - t0) / 16.67)
     t0 = now
-    const hidden = !!document.querySelector('.secret-chat-shell')
     ctx.clearRect(0, 0, w, h)
-    if (!hidden) {
-      for (const m of motes) {
-        m.ph += 0.02 * m.sp * dt
-        m.x += (m.vx + Math.sin(m.ph) * 0.15) * dt
-        m.y += m.vy * dt
-        const dx = m.x - mx, dy = m.y - my
-        const d2 = dx * dx + dy * dy
-        if (d2 < 14000) {
-          const f = (1 - d2 / 14000) * 1.6
-          m.x += (dx / (Math.sqrt(d2) || 1)) * f * dt
-          m.y += (dy / (Math.sqrt(d2) || 1)) * f * dt
-        }
-        if (m.y < -10 || m.x < -10 || m.x > w + 10) Object.assign(m, spawn(false), { x: Math.random() * w })
-        const tw = 0.55 + Math.sin(m.ph * 2.2) * 0.45
-        const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 5)
-        g.addColorStop(0, `rgba(240,208,150,${(m.a * tw).toFixed(3)})`)
-        g.addColorStop(1, 'rgba(240,208,150,0)')
-        ctx.fillStyle = g
-        ctx.beginPath()
-        ctx.arc(m.x, m.y, m.r * 5, 0, Math.PI * 2)
-        ctx.fill()
+    for (const m of motes) {
+      m.ph += 0.02 * m.sp * dt
+      m.x += (m.vx + Math.sin(m.ph) * 0.15) * dt
+      m.y += m.vy * dt
+      const dx = m.x - mx, dy = m.y - my
+      const d2 = dx * dx + dy * dy
+      if (d2 < 14000) {
+        const f = (1 - d2 / 14000) * 1.6
+        m.x += (dx / (Math.sqrt(d2) || 1)) * f * dt
+        m.y += (dy / (Math.sqrt(d2) || 1)) * f * dt
       }
+      if (m.y < -10 || m.x < -10 || m.x > w + 10) Object.assign(m, spawn(false), { x: Math.random() * w })
+      const tw = 0.55 + Math.sin(m.ph * 2.2) * 0.45
+      const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 5)
+      g.addColorStop(0, `rgba(240,208,150,${(m.a * tw).toFixed(3)})`)
+      g.addColorStop(1, 'rgba(240,208,150,0)')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(m.x, m.y, m.r * 5, 0, Math.PI * 2)
+      ctx.fill()
     }
     raf = requestAnimationFrame(frame)
   }
-  raf = requestAnimationFrame(frame)
+
+  const start = () => {
+    if (raf || !canRun()) return
+    t0 = performance.now()
+    raf = requestAnimationFrame(frame)
+  }
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
+  }
+  start()
 
   const onMouse = (e: PointerEvent) => {
     mx = e.clientX
     my = e.clientY
   }
   const vis = () => {
-    if (document.hidden) {
-      running = false
-      cancelAnimationFrame(raf)
-    } else if (!running) {
-      running = true
-      t0 = performance.now()
-      raf = requestAnimationFrame(frame)
-    }
+    if (document.hidden) stop()
+    else start()
   }
+  const unsubChat = subscribeChat(() => {
+    if (isChatOpen()) {
+      stop()
+      ctx.clearRect(0, 0, w, h)
+    } else {
+      start()
+    }
+  })
   window.addEventListener('pointermove', onMouse, { passive: true })
   window.addEventListener('resize', resize, { passive: true })
   document.addEventListener('visibilitychange', vis)
 
   return () => {
-    running = false
-    cancelAnimationFrame(raf)
+    alive = false
+    stop()
+    unsubChat()
     window.removeEventListener('pointermove', onMouse)
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', vis)

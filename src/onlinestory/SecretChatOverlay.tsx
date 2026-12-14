@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { closeChat, forceCloseChat, useChatOpen } from './chat-store'
+// Freezes the book site's animations while the chat is open (see the file for details).
+import '../onlinestory-chat-perf.css'
 
 /**
  * Full-screen private chat. Mounted globally, rendered only while open, and
@@ -42,7 +44,7 @@ export function SecretChatOverlay() {
 
   const leave = useCallback(() => {
     setLeaving(true)
-    window.setTimeout(() => closeChat(), 260)
+    window.setTimeout(() => closeChat(), 220)
   }, [])
 
   // While Habiba is actually looking at the unlocked chat, mark it as seen so
@@ -52,12 +54,14 @@ export function SecretChatOverlay() {
     let viewing = false
     const send = () => void fetch('/api/pulse', { method: 'POST', keepalive: true }).catch(() => {})
     const tick = () => {
+      // A hidden tab does no work at all.
+      if (document.visibilityState !== 'visible') {
+        viewing = false
+        return
+      }
       try {
         const composer = frameRef.current?.contentDocument?.querySelector('[data-testid="chat-composer"]')
-        viewing =
-          !!composer &&
-          document.visibilityState === 'visible' &&
-          localStorage.getItem('hb_chat_sender') !== 'faizan'
+        viewing = !!composer && localStorage.getItem('hb_chat_sender') !== 'faizan'
         if (viewing) send()
       } catch {
         viewing = false // storage or frame unavailable
