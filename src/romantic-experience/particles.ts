@@ -203,7 +203,10 @@ export class ParticleLayer {
     const wantS = Math.round(this.perf.ambientSparkles * q)
     let p = 0
     let s = 0
-    for (let i = 0; i < CAP; i++) if (this.alive[i] && this.amb[i]) (this.kind[i] === PETAL ? p++ : s++)
+    for (let i = 0; i < CAP; i++) if (this.alive[i] && this.amb[i]) {
+        if (this.kind[i] === PETAL) p++
+        else s++
+      }
     this.acc += dt
     if (this.acc < 0.12) return
     this.acc = 0

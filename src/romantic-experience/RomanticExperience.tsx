@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { TULIP_POSTER_URL, TULIP_VIDEO_URL } from './config'
 import { LETTER } from './letter'
 import { detectPerf, type PerfProfile } from './perf'
@@ -15,19 +15,6 @@ import './romantic.css'
 type Stage = 'tulips' | 'roses' | 'petal' | 'letter'
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
-
-export class RxBoundary extends Component<{ onCrash: () => void; children: ReactNode }, { bad: boolean }> {
-  state = { bad: false }
-  static getDerivedStateFromError() {
-    return { bad: true }
-  }
-  componentDidCatch() {
-    this.props.onCrash() // never trap her: on any failure, drop straight into the chat
-  }
-  render() {
-    return this.state.bad ? null : this.props.children
-  }
-}
 
 export default function RomanticExperience({ onFinish }: { onFinish: () => void }) {
   const perf = useMemo(detectPerf, [])
@@ -160,11 +147,11 @@ function TulipStage({ perf, onDone }: { perf: PerfProfile; onDone: () => void })
 /* ───────────────────────── Stage 3 — pick one rose ───────────────────────── */
 
 const BOUQUET = [
-  { ang: -36, stem: 175, pal: 2 },
-  { ang: -18, stem: 265, pal: 1 },
-  { ang: 0, stem: 340, pal: 0 },
-  { ang: 18, stem: 250, pal: 4 },
-  { ang: 36, stem: 150, pal: 3 },
+  { ang: -38, stem: 185, pal: 2 },
+  { ang: -19, stem: 275, pal: 1 },
+  { ang: 0, stem: 345, pal: 0 },
+  { ang: 19, stem: 262, pal: 4 },
+  { ang: 38, stem: 172, pal: 3 },
 ]
 
 function RoseStage({ perf, active, onPick }: { perf: PerfProfile; active: boolean; onPick: (palette: number) => void }) {
@@ -179,7 +166,7 @@ function RoseStage({ perf, active, onPick }: { perf: PerfProfile; active: boolea
     setChosen(i)
     const root = area.current!.closest('.rx-root')!.getBoundingClientRect()
     const r = hit.getBoundingClientRect()
-    const size = (r.width / 88) * 104 // head image box
+    const size = (r.width / 100) * 140 // head image box
     const fx = r.left + r.width / 2 - root.left
     const fy = r.top + r.height / 2 - root.top
     const S = Math.min(root.width * 0.86, root.height * 0.58, 460)

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type RefObject } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { PREVIEW_TRIGGER, ROMANTIC_EXPERIENCE_ENABLED } from './config'
 import { prefetchTulip, releaseTulip } from './prefetch'
 
@@ -101,7 +101,6 @@ export function RomanticGate({
 
 // Error boundary lives with the experience bundle's types, but is re-declared lazily here to keep
 // the gate chunk tiny: any crash simply reveals the chat.
-import { Component, type ReactNode } from 'react'
 class RxCatch extends Component<{ onCrash: () => void; children: ReactNode }, { bad: boolean }> {
   state = { bad: false }
   static getDerivedStateFromError() {
