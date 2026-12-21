@@ -1,26 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { TULIP_POSTER_URL, TULIP_VIDEO_URL } from './config'
 import { LETTER } from './letter'
 import { detectPerf, type PerfProfile } from './perf'
 import { ParticleLayer } from './particles'
-import { getTulipUrl, releaseTulip } from './prefetch'
-import { PALETTES, roseHeadSVG, roseInline, roseSpriteSVG, toDataUrl } from './rose'
+import { releaseTulip } from './prefetch'
 import './romantic.css'
+import TulipPick from './TulipPick'
 
 /**
  * ❤️ TEMPORARY ROMANTIC EXPERIENCE (isolated; see ROLLBACK.md)
- * Stage order: tulips (video) → roses (pick one) → petal (tap one) → letter → back to the chat.
+ * Stage order: tulips (video, pick one, it opens, tap to burst) → letter → back to the chat.
  * The chat itself is already unlocked underneath; finishing simply fades this layer away.
  */
-type Stage = 'tulips' | 'roses' | 'petal' | 'letter'
-
-const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
+type Stage = 'tulips' | 'letter'
 
 export default function RomanticExperience({ onFinish }: { onFinish: () => void }) {
   const perf = useMemo(detectPerf, [])
   const [stage, setStage] = useState<Stage>('tulips')
   const [leaving, setLeaving] = useState<Stage | null>(null)
-  const [pal, setPal] = useState(0)
   const [closing, setClosing] = useState(false)
   const [paused, setPaused] = useState(false)
   const stageRef = useRef<Stage>('tulips')
@@ -67,24 +63,7 @@ export default function RomanticExperience({ onFinish }: { onFinish: () => void 
       <div className="rx-bg-glow" aria-hidden="true" />
       {show('tulips') && (
         <section className={cls('tulips')}>
-          <TulipStage perf={perf} onDone={() => go('roses')} />
-        </section>
-      )}
-      {show('roses') && (
-        <section className={cls('roses')}>
-          <RoseStage
-            perf={perf}
-            active={stage === 'roses'}
-            onPick={(i) => {
-              setPal(i)
-              go('petal')
-            }}
-          />
-        </section>
-      )}
-      {show('petal') && (
-        <section className={cls('petal')}>
-          <PetalStage pal={pal} perf={perf} active={stage === 'petal'} layer={layer} onDone={() => go('letter')} />
+          <TulipPick perf={perf} layer={layer} onDone={() => go('letter')} />
         </section>
       )}
       {show('letter') && (
@@ -93,256 +72,6 @@ export default function RomanticExperience({ onFinish }: { onFinish: () => void 
         </section>
       )}
       <canvas ref={fxCanvas} className="rx-fx" aria-hidden="true" />
-    </div>
-  )
-}
-
-/* ───────────────────────── Stage 2 — tulips ───────────────────────── */
-
-function TulipStage({ perf, onDone }: { perf: PerfProfile; onDone: () => void }) {
-  const vref = useRef<HTMLVideoElement>(null)
-  const [live, setLive] = useState(false)
-
-  useEffect(() => {
-    let done = false
-    const finish = () => {
-      if (!done) {
-        done = true
-        onDone()
-      }
-    }
-    if (perf.reducedMotion) {
-      const t = window.setTimeout(finish, 2200)
-      return () => window.clearTimeout(t)
-    }
-    const v = vref.current!
-    v.src = getTulipUrl() ?? TULIP_VIDEO_URL
-    const onPlaying = () => setLive(true)
-    const onVis = () => (document.hidden ? v.pause() : void v.play().catch(() => {}))
-    v.addEventListener('playing', onPlaying)
-    v.addEventListener('ended', finish)
-    v.addEventListener('error', finish)
-    document.addEventListener('visibilitychange', onVis)
-    v.play().catch(finish)
-    // never get stuck: if it hasn't started in 6s, or runs past 14s, move on
-    const stuck = window.setTimeout(() => v.readyState < 3 && v.currentTime === 0 && finish(), 6000)
-    const cap = window.setTimeout(finish, 14000)
-    return () => {
-      window.clearTimeout(stuck)
-      window.clearTimeout(cap)
-      document.removeEventListener('visibilitychange', onVis)
-      v.removeEventListener('playing', onPlaying)
-      v.removeEventListener('ended', finish)
-      v.removeEventListener('error', finish)
-      v.pause()
-      v.removeAttribute('src')
-      v.load() // release the decoder + buffers
-    }
-  }, [perf.reducedMotion, onDone])
-
-  if (perf.reducedMotion) return <img className="rx-tulip is-live" src={TULIP_POSTER_URL} alt="" />
-  return <video ref={vref} className={`rx-tulip ${live ? 'is-live' : ''}`} muted playsInline preload="auto" aria-hidden="true" />
-}
-
-/* ───────────────────────── Stage 3 — pick one rose ───────────────────────── */
-
-const BOUQUET = [
-  { ang: -38, stem: 185, pal: 2 },
-  { ang: -19, stem: 275, pal: 1 },
-  { ang: 0, stem: 345, pal: 0 },
-  { ang: 19, stem: 262, pal: 4 },
-  { ang: 38, stem: 172, pal: 3 },
-]
-
-function RoseStage({ perf, active, onPick }: { perf: PerfProfile; active: boolean; onPick: (palette: number) => void }) {
-  const [chosen, setChosen] = useState<number | null>(null)
-  const sprites = useMemo(() => BOUQUET.map((b) => toDataUrl(roseSpriteSVG(PALETTES[b.pal], b.stem))), [])
-  const heads = useMemo(() => BOUQUET.map((b) => toDataUrl(roseHeadSVG(PALETTES[b.pal]))), [])
-  const flier = useRef<HTMLImageElement>(null)
-  const area = useRef<HTMLDivElement>(null)
-
-  const pick = async (i: number, hit: HTMLElement) => {
-    if (chosen !== null || !active) return
-    setChosen(i)
-    const root = area.current!.closest('.rx-root')!.getBoundingClientRect()
-    const r = hit.getBoundingClientRect()
-    const size = (r.width / 100) * 140 // head image box
-    const fx = r.left + r.width / 2 - root.left
-    const fy = r.top + r.height / 2 - root.top
-    const S = Math.min(root.width * 0.86, root.height * 0.58, 460)
-    const tx = root.width / 2
-    const ty = root.height * 0.56
-    // wait a frame so the flier element exists
-    await wait(16)
-    const el = flier.current
-    if (el) {
-      el.style.cssText = `left:${fx - size / 2}px;top:${fy - size / 2}px;width:${size}px;height:${size}px;opacity:1`
-      const sc = S / size
-      const anim = el.animate(
-        [
-          { transform: 'translate(0,0) scale(1)' },
-          { transform: `translate(${(tx - fx) * 0.5}px,${(ty - fy) * 0.5 - 30}px) scale(${1 + (sc - 1) * 0.35})`, offset: 0.45 },
-          { transform: `translate(${tx - fx}px,${ty - fy}px) scale(${sc})` },
-        ],
-        { duration: perf.reducedMotion ? 1 : 950, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
-      )
-      await anim.finished.catch(() => {})
-    }
-    onPick(BOUQUET[i].pal)
-  }
-
-  return (
-    <div className={`rx-roses ${chosen !== null ? 'has-chosen' : ''}`} ref={area}>
-      <p className="rx-title rx-title-top">
-        A little flower for someone who means the world to me.
-        <br />
-        <span className="rx-title-strong">Pick one rose. 🌹</span>
-      </p>
-      <div className="rx-bouquet">
-        {BOUQUET.map((b, i) => {
-          const h = 200 + b.stem
-          return (
-            <div
-              key={i}
-              className={`rx-rose ${chosen === i ? 'is-chosen' : ''} ${chosen !== null && chosen !== i ? 'is-dim' : ''}`}
-              style={{ '--ang': `${b.ang}deg`, '--sd': `${i * -0.9}s`, '--ratio': h / 200 } as CSSProperties}
-            >
-              <div className="rx-sway">
-                <div className="rx-pop">
-                  <div className="rx-glow" />
-                  <img className="rx-sprite" src={sprites[i]} alt="" draggable={false} />
-                  <button
-                    type="button"
-                    className="rx-hit"
-                    aria-label={`Pick rose ${i + 1}`}
-                    style={{ top: `${(100 / h) * 100}%` }}
-                    onClick={(e) => pick(i, e.currentTarget)}
-                  />
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {chosen !== null && <img ref={flier} className="rx-flier" src={heads[chosen]} alt="" draggable={false} />}
-    </div>
-  )
-}
-
-/* ───────────────────────── Stage 4 — tap one petal ───────────────────────── */
-
-function PetalStage({
-  pal,
-  perf,
-  active,
-  layer,
-  onDone,
-}: {
-  pal: number
-  perf: PerfProfile
-  active: boolean
-  layer: { current: ParticleLayer | null }
-  onDone: () => void
-}) {
-  const svgRef = useRef<SVGSVGElement>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const [tapped, setTapped] = useState(false)
-  const [hint, setHint] = useState(false)
-  const html = useMemo(() => roseInline('c', PALETTES[pal]), [pal])
-
-  useEffect(() => {
-    layer.current?.start()
-    const t = window.setTimeout(() => setHint(true), 3000)
-    return () => window.clearTimeout(t)
-  }, [layer])
-
-  const onTap = (e: React.PointerEvent) => {
-    if (tapped || !active) return
-    const g = (e.target as Element).closest?.('[data-petal]') as SVGGElement | null
-    if (!g) return
-    setTapped(true)
-    setHint(false)
-    const svg = svgRef.current!
-    const root = box.current!.closest('.rx-root')!.getBoundingClientRect()
-    const gr = g.getBoundingClientRect()
-    const px = gr.left + gr.width / 2 - root.left
-    const py = gr.top + gr.height / 2 - root.top
-
-    const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const bb = g.getBBox()
-    const ctm = g.getCTM()
-    // petal centre in svg user units (accounting for its own placement)
-    const cx = bb.x + bb.width / 2 + (ctm ? 0 : 0)
-    const cy = bb.y + bb.height / 2
-    void cx
-    void cy
-    const sr = svg.getBoundingClientRect()
-    const ux0 = gr.left + gr.width / 2 - (sr.left + sr.width / 2)
-    const uy0 = gr.top + gr.height / 2 - (sr.top + sr.height / 2)
-    const len = Math.hypot(ux0, uy0) || 1
-    const ux = ux0 / len
-    const uy = uy0 / len
-    const side = ux >= 0 ? 1 : -1
-
-    g.style.transformBox = 'fill-box'
-    g.style.transformOrigin = 'center'
-    if (!rm) {
-      g.animate(
-        [
-          { transform: 'translate(0px,0px) rotate(0deg) scale(1)', opacity: 1 },
-          { transform: `translate(${ux * 9}px,${uy * 9 - 14}px) rotate(${side * -9}deg) scale(1.05)`, opacity: 1, offset: 0.16 },
-          { transform: `translate(${ux * 60 + side * 36}px,${uy * 60 - 120}px) rotate(${side * 120}deg) scale(.86)`, opacity: 1, offset: 0.55 },
-          { transform: `translate(${ux * 110 + side * 90}px,${-340}px) rotate(${side * 310}deg) scale(.42)`, opacity: 0 },
-        ],
-        { duration: 2600, easing: 'cubic-bezier(.25,.6,.3,1)', fill: 'forwards' },
-      )
-      // the rest of the rose scatters softly outward
-      svg.querySelectorAll<SVGGElement>('[data-petal]').forEach((p) => {
-        if (p === g) return
-        // weaker phones: only the two outer layers scatter (fewer SVG repaints)
-        if (perf.tier === 'low' && Number(p.dataset.layer) > 1) return
-        const r = p.getBoundingClientRect()
-        const dx = r.left + r.width / 2 - (sr.left + sr.width / 2)
-        const dy = r.top + r.height / 2 - (sr.top + sr.height / 2)
-        const l = Math.hypot(dx, dy) || 1
-        p.style.transformBox = 'fill-box'
-        p.style.transformOrigin = 'center'
-        const k = 0.35 + Math.random() * 0.5
-        p.animate(
-          [
-            { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
-            { transform: `translate(${(dx / l) * 70 * k}px,${(dy / l) * 70 * k - 40}px) rotate(${(Math.random() - 0.5) * 80}deg) scale(.8)`, opacity: 0 },
-          ],
-          { duration: 1500 + Math.random() * 500, delay: 450 + Math.random() * 500, easing: 'cubic-bezier(.3,.5,.4,1)', fill: 'forwards' },
-        )
-      })
-    }
-    layer.current?.burst(px, py)
-    const root2 = box.current!.parentElement!
-    root2.style.setProperty('--fx', `${px}px`)
-    root2.style.setProperty('--fy', `${py}px`)
-    root2.classList.add('is-burst')
-    window.setTimeout(() => layer.current?.burst(px, py - 20), 380)
-    window.setTimeout(onDone, rm ? 600 : 3000)
-  }
-
-  return (
-    <div className={`rx-petalstage ${tapped ? 'is-tapped' : ''}`}>
-      <p className="rx-title rx-title-top">Now, gently tap one petal…</p>
-      <div className="rx-close" ref={box}>
-        <div className="rx-close-halo" />
-        <svg
-          ref={svgRef}
-          className="rx-close-svg"
-          viewBox="-100 -100 200 200"
-          onPointerDown={onTap}
-          aria-label="A rose. Tap one petal."
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-        {hint && !tapped && <span className="rx-hint" style={{ left: '71%', top: '30%' }} />}
-      </div>
-      <div className="rx-flare" aria-hidden="true" />
-      <div className="rx-ring" aria-hidden="true" />
     </div>
   )
 }
