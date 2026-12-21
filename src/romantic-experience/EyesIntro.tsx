@@ -5,7 +5,7 @@ import './eyes-intro.css'
 /**
  * 👁 EYES INTRO — plays once, before the tulips (see ROLLBACK.md).
  * A React port of the standalone ASCII-eyes player: the frames are pre-computed by
- * make_ascii_eyes.py, so this only replays them on a canvas. When the 8 seconds are up
+ * make_ascii_eyes.py, so this only replays them on a canvas. When the 10 seconds are up
  * (the picture dissolves on its own at the end) it calls onDone and the stage fades away.
  * Anything going wrong (old browser, bad data) simply calls onDone: the tulips still come.
  */
@@ -14,7 +14,7 @@ const COLS = D.cols
 const ROWS = D.rows
 const CELLS = COLS * ROWS
 const N = D.frames
-const DUR = 8 // seconds; the frames are stretched to fill it
+const DUR = 10 // seconds; the frames play forward and back to fill it
 const INTRO = D.intro
 const OUTRO = 0.75 // seconds of gentle dissolve at the end
 const W_FLICKER = 0.07 // how long a cell "decodes" before it settles
@@ -200,7 +200,8 @@ export default function EyesIntro({ onDone }: { onDone: () => void }) {
           return
         }
         showCaption(t)
-        draw(Math.min(N - 1, Math.floor((t / DUR) * N)), t)
+        const k = Math.floor(t * D.fps) % (2 * N - 2) // ping-pong, so there is no jump
+        draw(k < N ? k : 2 * N - 2 - k, t)
       }
 
       const onResize = () => {
