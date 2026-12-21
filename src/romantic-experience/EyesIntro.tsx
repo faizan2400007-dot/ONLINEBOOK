@@ -5,7 +5,7 @@ import './eyes-intro.css'
 /**
  * 👁 EYES INTRO — plays once, before the tulips (see ROLLBACK.md).
  * A React port of the standalone ASCII-eyes player: the frames are pre-computed by
- * make_ascii_eyes.py, so this only replays them on a canvas. When the 10 seconds are up
+ * make_ascii_eyes.py, so this only replays them on a canvas. When the 13 seconds are up
  * (the picture dissolves on its own at the end) it calls onDone and the stage fades away.
  * Anything going wrong (old browser, bad data) simply calls onDone: the tulips still come.
  */
@@ -14,7 +14,7 @@ const COLS = D.cols
 const ROWS = D.rows
 const CELLS = COLS * ROWS
 const N = D.frames
-const DUR = 10 // seconds; the frames play forward and back to fill it
+const DUR = 13 // seconds; the frames play forward and back to fill it
 const INTRO = D.intro
 const OUTRO = 0.75 // seconds of gentle dissolve at the end
 const W_FLICKER = 0.07 // how long a cell "decodes" before it settles
@@ -87,8 +87,6 @@ export default function EyesIntro({ onDone }: { onDone: () => void }) {
         gone[j] = rnd()
       }
 
-      const iris = D.iris as readonly number[]
-      const ink = D.ink as readonly number[]
       const prev = new Uint8Array(CELLS)
       let cw = 3
       let ch = 6
@@ -113,13 +111,14 @@ export default function EyesIntro({ onDone }: { onDone: () => void }) {
         for (let code = 1; code < 20; code++) {
           const lvl = code % 10
           if (!lvl) continue
-          let rgb = code >= 10 ? iris : ink
-          let k = code >= 10 ? 0.72 + (0.28 * lvl) / 9 : 1 // iris: darker parts stay darker
-          if (code === 19) {
-            rgb = [255, 250, 240] // iris flare: white-hot for a moment
-            k = 1
-          }
-          g.fillStyle = `rgb(${Math.round(rgb[0] * k)},${Math.round(rgb[1] * k)},${Math.round(rgb[2] * k)})`
+          // each cell is shaded by the picture's own light, so the eyes read clearly on a phone
+          const light = Math.pow(lvl / 9, 1.25)
+          const dark = [22, 14, 36]
+          const bright = code === 19 ? [255, 250, 240] : code >= 10 ? [168, 232, 190] : [255, 226, 208]
+          const tone = (boost: number) => `rgb(${dark.map((d, n) => Math.round(Math.min(255, d + (bright[n] - d) * light * boost))).join(',')})`
+          g.fillStyle = tone(1)
+          g.fillRect(code * cw, 0, cw, ch)
+          g.fillStyle = tone(1.3) // a faint character on top keeps the code-art look
           g.fillText(D.ramp.charAt(lvl), code * cw + cw / 2, ch / 2 + 1)
         }
         prev.fill(255) // force a full redraw
@@ -268,6 +267,12 @@ export default function EyesIntro({ onDone }: { onDone: () => void }) {
             </span>
           ))}
         </p>
+        <div className="rx-eyes-msg">
+          <p style={{ animationDelay: '1s' }}>YOO HABIBAAA WASSUPP 😎.</p>
+          <p style={{ animationDelay: '2s' }}>JUST WANTED TO TELL YOU SORRY BROO LOVE YOU FROM DEEP OF MY HEART BE A GOOD BABY AND FORGIVE NOWW😌😛.</p>
+          <p style={{ animationDelay: '4s' }}>WARNA I WONT DANCE AAPKE SATH BAAD ME😛🤭💋💋💋.</p>
+          <p style={{ animationDelay: '5.5s' }}>ALRIGHT BRO SEE YOU SOON💋💋.</p>
+        </div>
       </div>
     </div>
   )
