@@ -56,10 +56,8 @@ export default function EyesIntro({ onDone }: { onDone: () => void }) {
           />
         )}
         <div className="rx-eyes-msg">
-          <p style={{ animationDelay: '1s' }}>YOO HABIBAAA WASSUPP 😎.</p>
-          <p style={{ animationDelay: '2s' }}>JUST WANTED TO TELL YOU SORRY BROO LOVE YOU FROM DEEP OF MY HEART BE A GOOD BABY AND FORGIVE NOWW😌😛.</p>
-          <p style={{ animationDelay: '4s' }}>WARNA I WONT DANCE AAPKE SATH BAAD ME😛🤭💋💋💋.</p>
-          <p style={{ animationDelay: '5.5s' }}>ALRIGHT BRO SEE YOU SOON💋💋.</p>
+          <p style={{ animationDelay: '1s' }}>HABIBAA JII SOO PRETTYY YOUU AREEE I FEEL SOO GOOD ABHII SOO GOOD EKDUMMM FULL GOOODD KUCH ZYADAA HIII GOOD KI IM SOO HARDD ALSOO RIGHTT NOWW😛😛🙈🙈💋💋💋💋💋💋💋💋💋💋💋💋.</p>
+          <p style={{ animationDelay: '5s' }}>I WANTT TO KISS YOU ABHIII HII💋💋💋💋🙈💋💋.</p>
         </div>
       </div>
     </div>
