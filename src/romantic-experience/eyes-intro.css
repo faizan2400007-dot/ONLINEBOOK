@@ -60,3 +60,69 @@
   0%, 22%, 100% { opacity: 0.94; text-shadow: 0 0 0 rgba(255, 236, 220, 0); }
   10% { opacity: 1; text-shadow: 0 0 14px rgba(255, 236, 220, 0.85), 0 0 30px rgba(var(--ey-iris), 0.45); }
 }
+
+/* ── pink night: hearts, stars, heartbeat glow ── */
+.rx-s-eyes {
+  background:
+    radial-gradient(70% 42% at 50% 46%, rgba(40, 8, 34, 0.55), transparent 75%),
+    radial-gradient(90% 55% at 15% 8%, rgba(255, 150, 190, 0.55), transparent 70%),
+    radial-gradient(90% 55% at 90% 94%, rgba(255, 120, 170, 0.6), transparent 70%),
+    linear-gradient(165deg, #7a2458 0%, #47143d 45%, #8c2c5e 100%);
+}
+
+/* twinkling stars */
+.rx-s-eyes::before, .rx-s-eyes::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 90px 110px, #ffe3ee, transparent),
+    radial-gradient(1px 1px at 140px 60px, #fff, transparent);
+  background-size: 170px 190px; animation: rx-eyes-twinkle 2.4s ease-in-out infinite alternate;
+}
+.rx-s-eyes::after { background-size: 230px 260px; background-position: 60px 90px; animation-delay: -1.2s; }
+@keyframes rx-eyes-twinkle { from { opacity: 0.15; } to { opacity: 1; } }
+
+/* the drifting specks become hearts and stars */
+.rx-eyes-dust i { background: none; animation-name: rx-eyes-float; }
+.rx-eyes-dust i::before {
+  content: '\2665\FE0E'; position: absolute; font-style: normal; line-height: 1;
+  font-size: 18px; color: #ff8fb8; text-shadow: 0 0 12px rgba(255, 110, 170, 0.9);
+}
+.rx-eyes-dust i:nth-child(3n)::before { content: '\2726\FE0E'; font-size: 14px; color: #ffe9b8; text-shadow: 0 0 10px #ffd98a; }
+.rx-eyes-dust i:nth-child(4n)::before { font-size: 30px; color: #ffc1d8; }
+.rx-eyes-dust i:nth-child(5n)::before { font-size: 12px; color: #ff5c93; }
+@keyframes rx-eyes-float {
+  0% { transform: translate3d(0, 0, 0) rotate(-12deg); opacity: 0; }
+  10% { opacity: 1; }
+  50% { transform: translate3d(var(--dx), -54vh, 0) rotate(14deg); }
+  85% { opacity: 0.8; }
+  100% { transform: translate3d(0, -108vh, 0) rotate(-12deg); opacity: 0; }
+}
+
+/* soft heart beating behind the eyes */
+.rx-eyes-stage::before {
+  content: '\2665\FE0E'; position: absolute; left: 50%; top: 50%; line-height: 1;
+  font-size: min(105vw, 560px); color: rgba(255, 120, 175, 0.16); text-shadow: 0 0 60px rgba(255, 130, 185, 0.55);
+  transform: translate(-50%, -54%); animation: rx-eyes-beat 1.6s ease-in-out infinite; pointer-events: none;
+}
+@keyframes rx-eyes-beat {
+  0%, 40%, 100% { transform: translate(-50%, -54%) scale(1); }
+  12% { transform: translate(-50%, -54%) scale(1.08); }
+  24% { transform: translate(-50%, -54%) scale(1.02); }
+}
+
+/* two shooting stars */
+.rx-eyes::before, .rx-eyes::after {
+  content: ''; position: absolute; top: 12%; left: -40%; width: 110px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #fff); filter: drop-shadow(0 0 6px #ffd6e8);
+  opacity: 0; animation: rx-eyes-shoot 4s ease-in 1s infinite; pointer-events: none;
+}
+.rx-eyes::after { top: 68%; animation-delay: 3s; }
+@keyframes rx-eyes-shoot {
+  0% { transform: translate(0, 0) rotate(18deg); opacity: 0; }
+  5% { opacity: 1; }
+  30%, 100% { transform: translate(170vw, 55vw) rotate(18deg); opacity: 0; }
+}
+
+/* caption glows pink */
+.rx-eyes-cap { color: #fff0f5; text-shadow: 0 0 16px rgba(255, 120, 175, 0.9); }
