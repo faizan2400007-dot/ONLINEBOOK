@@ -171,7 +171,7 @@ html.chat-open .secret-chat-shell .rx-root.rx-paused *::after { animation-play-s
 
 .rx-flare, .rx-ring { position: absolute; left: var(--fx, 50%); top: var(--fy, 50%); translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0; z-index: 20; }
 .rx-flare {
-  width: 150vmin; height: 150vmin;
+  width: 110vmin; height: 110vmin;
   background: radial-gradient(closest-side, rgba(255, 244, 214, 0.85), rgba(255, 176, 200, 0.4) 30%, rgba(255, 140, 180, 0.12) 60%, transparent 100%);
 }
 .rx-ring { width: 40vmin; height: 40vmin; border: 2px solid rgba(255, 224, 170, 0.85); }

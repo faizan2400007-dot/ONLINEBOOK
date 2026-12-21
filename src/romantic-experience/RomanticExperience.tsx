@@ -84,7 +84,7 @@ export default function RomanticExperience({ onFinish }: { onFinish: () => void 
       )}
       {show('petal') && (
         <section className={cls('petal')}>
-          <PetalStage pal={pal} active={stage === 'petal'} layer={layer} onDone={() => go('letter')} />
+          <PetalStage pal={pal} perf={perf} active={stage === 'petal'} layer={layer} onDone={() => go('letter')} />
         </section>
       )}
       {show('letter') && (
@@ -233,11 +233,13 @@ function RoseStage({ perf, active, onPick }: { perf: PerfProfile; active: boolea
 
 function PetalStage({
   pal,
+  perf,
   active,
   layer,
   onDone,
 }: {
   pal: number
+  perf: PerfProfile
   active: boolean
   layer: { current: ParticleLayer | null }
   onDone: () => void
@@ -297,6 +299,8 @@ function PetalStage({
       // the rest of the rose scatters softly outward
       svg.querySelectorAll<SVGGElement>('[data-petal]').forEach((p) => {
         if (p === g) return
+        // weaker phones: only the two outer layers scatter (fewer SVG repaints)
+        if (perf.tier === 'low' && Number(p.dataset.layer) > 1) return
         const r = p.getBoundingClientRect()
         const dx = r.left + r.width / 2 - (sr.left + sr.width / 2)
         const dy = r.top + r.height / 2 - (sr.top + sr.height / 2)
