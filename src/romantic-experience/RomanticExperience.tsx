@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LETTER } from './letter'
 import { detectPerf, type PerfProfile } from './perf'
+import EyesIntro from './EyesIntro'
 import { ParticleLayer } from './particles'
 import { releaseTulip } from './prefetch'
 import './romantic.css'
@@ -8,18 +9,21 @@ import TulipPick from './TulipPick'
 
 /**
  * ❤️ TEMPORARY ROMANTIC EXPERIENCE (isolated; see ROLLBACK.md)
- * Stage order: tulips (video, pick one, it opens, tap to burst) → letter → back to the chat.
+ * Stage order: eyes (6-second ASCII intro, then it fades away) → tulips (video, pick one, it opens, tap to burst)
+ * → letter → back to the chat.
  * The chat itself is already unlocked underneath; finishing simply fades this layer away.
  */
-type Stage = 'tulips' | 'letter'
+type Stage = 'eyes' | 'tulips' | 'letter'
 
 export default function RomanticExperience({ onFinish }: { onFinish: () => void }) {
   const perf = useMemo(detectPerf, [])
-  const [stage, setStage] = useState<Stage>('tulips')
+  // the eyes intro is skipped for people who asked their device for reduced motion
+  const first: Stage = perf.reducedMotion ? 'tulips' : 'eyes'
+  const [stage, setStage] = useState<Stage>(first)
   const [leaving, setLeaving] = useState<Stage | null>(null)
   const [closing, setClosing] = useState(false)
   const [paused, setPaused] = useState(false)
-  const stageRef = useRef<Stage>('tulips')
+  const stageRef = useRef<Stage>(first)
   const fxCanvas = useRef<HTMLCanvasElement>(null)
   const layer = useRef<ParticleLayer | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -61,6 +65,11 @@ export default function RomanticExperience({ onFinish }: { onFinish: () => void 
     >
       <div className="rx-bg" aria-hidden="true" />
       <div className="rx-bg-glow" aria-hidden="true" />
+      {show('eyes') && (
+        <section className={cls('eyes')}>
+          <EyesIntro onDone={() => go('tulips')} />
+        </section>
+      )}
       {show('tulips') && (
         <section className={cls('tulips')}>
           <TulipPick perf={perf} layer={layer} onDone={() => go('letter')} />

@@ -6,6 +6,9 @@ Production baseline (before this feature): branch `backup/pre-romantic-experienc
 - `src/romantic-experience/` — all code: `RomanticGate.tsx` (the single integration point), `RomanticExperience.tsx`
   (the 4 stages), `rose.ts`, `particles.ts`, `perf.ts`, `prefetch.ts`, `config.ts`, `romantic.css`,
   **`letter.ts` (the letter text — the only file you edit to write your letter)**, this file.
+- Eyes intro (plays first, before the tulips): `EyesIntro.tsx`, `eyes-intro.css`, `eyes-data.ts` (pre-computed frames from
+  `make_ascii_eyes.py`). To drop only the intro: remove the `EyesIntro` import + its `<section>` in `RomanticExperience.tsx` and
+  start `stage` at `'tulips'`.
 - `public/romantic-experience/` — `tulip.mp4` (your Pygame animation rendered to video), `tulip-last.jpg`, `fonts/`.
 
 ## What was modified (existing file — 2 tiny edits, both marked `RX-TEMP`)
