@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { closeChat, forceCloseChat, useChatOpen } from './chat-store'
 // Freezes the book site's animations while the chat is open (see the file for details).
 import '../onlinestory-chat-perf.css'
-// RX-TEMP: temporary romantic experience (see src/romantic-experience/ROLLBACK.md)
-import { RomanticGate } from '../romantic-experience/RomanticGate'
 
 /**
  * Full-screen private chat. Mounted globally, rendered only while open, and
@@ -105,7 +103,7 @@ export function SecretChatOverlay() {
   if (!open) return null
 
   return (
-    <div className={`secret-chat-shell ${loaded ? 'is-loaded' : ''} ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-label=".">
+    <div className={`secret-chat-shell ${loaded ? 'is-loaded' : ''} ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-label="." style={{ animation: 'none' }}>
       <div className="secret-chat-loader" aria-hidden="true">
         <span />
         <span />
@@ -116,12 +114,11 @@ export function SecretChatOverlay() {
         title="."
         src="/secret-chat-app/index.html"
         className="secret-chat-frame"
+        style={{ transition: 'none' }}
         referrerPolicy="no-referrer"
         allow="camera; microphone; autoplay; clipboard-write; fullscreen; notifications; geolocation"
         onLoad={onFrameLoad}
       />
-      {/* RX-TEMP */}
-      <RomanticGate frameRef={frameRef} open={open} frameLoaded={loaded} />
     </div>
   )
 }
