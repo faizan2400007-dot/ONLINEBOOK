@@ -8,23 +8,26 @@
 
   const css = document.createElement('style')
   css.textContent = `
-    .ig-profile{position:relative}
+    .ig-profile{position:relative;gap:8px;padding-left:0;padding-right:0}
+    .ig-profile-text{flex:1}
+    [data-testid="chat-header"] .ig-header-row:has(.ig-profile){gap:4px}
+    .ig-header-row:has(.ig-profile) .ig-hbtn{width:34px;height:34px}
+    .ig-header-row:has(.ig-profile) .ig-hbtn svg{width:18px;height:18px}
+    .ig-header-row:has(.ig-profile) [data-testid="chat-back-btn"]{width:38px;height:38px}
+    .ig-header-row:has(.ig-profile) [data-testid="chat-back-btn"] svg{width:22px;height:22px}
     .ig-profile[data-presence] .ig-profile-user{display:none}
-    .pr-status{display:block;font-size:12px;line-height:16px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+    .pr-status{display:block;font-size:11.5px;letter-spacing:-.01em;line-height:16px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
     .pr-dot{position:absolute;width:11px;height:11px;border-radius:50%;background:#31c45d;border:2px solid #fff;pointer-events:none}`
   document.head.appendChild(css)
 
   function label(iso) {
-    const d = new Date(iso), now = new Date()
-    const mins = Math.floor((now - d) / 60000)
-    if (mins < 1) return 'Active just now'
-    if (mins < 60) return `Active ${mins}m ago`
-    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-    const days = Math.round((day(now) - day(d)) / 86400000)
-    if (days === 0) return `Last active today at ${time}`
-    if (days === 1) return `Last active yesterday at ${time}`
-    return `Last active ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} at ${time}`
+    const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
+    if (mins < 1) return 'Last active just now'
+    if (mins < 60) return `Last active ${mins} ${mins === 1 ? 'min' : 'mins'} ago`
+    const hrs = Math.floor(mins / 60)
+    if (hrs < 24) return `Last active ${hrs} ${hrs === 1 ? 'hr' : 'hrs'} ago`
+    const days = Math.floor(hrs / 24)
+    return `Last active ${days} ${days === 1 ? 'day' : 'days'} ago`
   }
 
   // Own 1-second heartbeat, so silence is noticed quickly by the other phone.
