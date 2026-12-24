@@ -197,7 +197,7 @@
     const btn = (a, label, icon, on, cls = '') => `<button class="vc-btn ${cls}" data-a="${a}"${on ? ' data-on' : ''}><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICONS[icon]}</svg></i>${label}</button>`
     row.innerHTML = c.state === 'incoming' ? btn('decline', 'Decline', 'end', 0, 'red') + btn('accept', 'Accept', 'phone', 0, 'green')
       : (c.silent ? btn('hear', 'Tap to hear', 'speaker', 0, 'green') : '') + btn('mute', 'Mute', 'mute', c.muted) +
-        (c.outputs ? btn('speaker', 'Speaker', 'speaker', c.speaker) : '') +
+        btn('speaker', 'Speaker', 'speaker', c.speaker) +
         (c.video ? btn('camera', 'Camera off', 'camera', c.camOff) + btn('flip', 'Flip', 'flip') + (c.back ? '' : btn('flash', 'Flash', 'flash', c.flash)) : '') +
         btn('end', 'End', 'end', 0, 'red')
     if (c.view && !c.view.isConnected) media.appendChild(c.view)
@@ -344,7 +344,6 @@
   }
 
   const primeAudio = c => {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record' } catch {}
     c.audio = document.createElement('audio')
     c.audio.autoplay = true
     c.audio.setAttribute('playsinline', '')
@@ -476,7 +475,7 @@
     pc.onconnectionstatechange = () => {
       if (call !== c) return
       note('link ' + pc.connectionState)
-      if (pc.connectionState === 'connected') { c.linked = true; c.lost = 0; play(c); ctx?.suspend().catch(() => {}) }
+      if (pc.connectionState === 'connected') { c.linked = true; c.lost = 0; play(c); if (!c.speaker) ctx?.suspend().catch(() => {}) }
       if (['disconnected', 'failed'].includes(pc.connectionState)) { c.lost ||= Date.now(); c.tried = Date.now() - 4000 }
       tick()
     }
@@ -500,12 +499,29 @@
     send('accept')
   }
 
+  // Speaker: play the other voice through Web Audio, louder, on the phone's loudspeaker.
   const speaker = async () => {
     const c = call
-    if (!c?.audio?.setSinkId) return
+    if (!c?.audio?.srcObject?.getAudioTracks().length) return
     c.speaker = !c.speaker
-    await c.audio.setSinkId(c.speaker ? c.outputs : '')
     show()
+    if (c.speaker) {
+      const a = audioCtx()
+      await a.resume()
+      if (call !== c || !c.speaker) return
+      if (a.state !== 'running') { c.speaker = false; show(); return }
+      const gain = a.createGain(), limit = a.createDynamicsCompressor()
+      gain.gain.value = 3
+      c.boost = a.createMediaStreamSource(c.audio.srcObject)
+      c.boost.connect(gain).connect(limit).connect(a.destination)
+      c.boostEnd = limit
+      c.audio.muted = true
+    } else {
+      c.boost?.disconnect()
+      c.boostEnd?.disconnect()
+      c.audio.muted = false
+    }
+    note('speaker ' + (c.speaker ? 'on' : 'off'))
   }
 
   const finish = () => {
@@ -517,6 +533,8 @@
     c.mic?.getTracks().forEach(t => t.stop())
     c.raw?.getTracks().forEach(t => t.stop())
     cancelAnimationFrame(c.raf)
+    c.boost?.disconnect()
+    c.boostEnd?.disconnect()
     if (c.audio) { c.audio.srcObject = null; c.audio.remove() }
     try { if (navigator.audioSession) navigator.audioSession.type = 'auto' } catch {}
     ctx?.suspend().catch(() => {})
