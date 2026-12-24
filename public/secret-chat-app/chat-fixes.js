@@ -112,15 +112,40 @@
   const send = (type, data = {}) =>
     channel?.send({ type: 'broadcast', event: 's', payload: { ...data, type, from: me(), id: data.id || call?.id } })
 
+  let names = {}, joined = 0
+  const nameOf = who => names[who] || (who === 'habiba' ? 'Habiba' : 'Faizan')
+  const rest = (path, init = {}) => realFetch(SB + '/rest/v1/' + path, { ...init,
+    headers: { apikey: PUB, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...init.headers } })
+  const loadNames = () => rest('chat_settings?key=eq.names&select=value').then(r => r.json()).then(r => { if (r[0]) { names = r[0].value; show() } }).catch(() => {})
+  // Short call log (no message text, no pictures) so faults can be traced.
+  const steps = []
+  const note = step => {
+    steps.push(new Date().toISOString().slice(11, 19) + ' ' + step)
+    steps.splice(0, steps.length - 25)
+    if (token && me()) rest('chat_settings?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({ key: 'call_log_' + me(), value: steps, updated_at: new Date().toISOString() }) }).catch(() => {})
+  }
+  const reconnect = () => {
+    if (channel) client.removeChannel(channel)
+    client?.realtime.disconnect()
+    channel = client = null
+    ready = false
+    connect()
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !call) reconnect() })
   const connect = () => {
+    if (channel && !ready && !call && Date.now() - joined > 12000) return reconnect()
     if (channel || !token || !window.supabase) return
+    joined = Date.now()
+    loadNames()
+    loadFinder()
     client = window.supabase.createClient(SB, PUB, {
       accessToken: async () => token,
     })
     client.realtime.setAuth(token)
     channel = client.channel('calls', { config: { private: true, broadcast: { self: false } } })
     channel.on('broadcast', { event: 's' }, ({ payload }) => onSignal(payload).catch(fail))
-    channel.subscribe((status, err) => { ready = status === 'SUBSCRIBED'; why = ready ? '' : err?.message || status })
+    channel.subscribe((status, err) => { ready = status === 'SUBSCRIBED'; why = ready ? '' : err?.message || status; note('line ' + (ready ? 'ready' : why)) })
   }
   const lib = document.createElement('script')
   lib.src = LIB
@@ -138,8 +163,15 @@
 .vc-media canvas{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 14px);width:110px;border-radius:16px;z-index:2}
 .vc-media canvas[data-front]{transform:scaleX(-1)}
 .vc.video h2,.vc.video p{text-shadow:0 1px 6px #000;text-align:left}.vc.video>div:nth-child(2){align-self:flex-start;margin-top:-40px}
-.vc.flash::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 0 26px #fff4e2,inset 0 0 90px 60px #fff4e2}
-.vc.flash h2,.vc.flash p{color:#fff}`
+.vc.video:not(.live) .vc-media canvas{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0}
+.vc.flash{background:#fff6e8;color:#222}
+.vc.flash .vc-media{inset:19% 17% 27%;border-radius:36px;overflow:hidden;box-shadow:0 0 50px #fff}
+.vc.flash .vc-media canvas{inset:0;width:100%;height:100%;object-fit:cover;border-radius:36px}
+.vc.flash.live .vc-media canvas{inset:auto 8px 8px auto;width:80px;height:auto;border-radius:14px}
+.vc.flash h2,.vc.flash p{color:#222;text-shadow:none}
+.vc.flash button{background:#0000001f;color:#222}.vc.flash button[data-on]{background:#222;color:#fff}.vc.flash .red{color:#fff;background:#e5383b}
+.vc-top{width:42px;height:42px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;flex:none}
+[data-testid="chat-wake-toggle"]:not([data-active]),[data-testid="chat-music-toggle"]{display:none!important}`
   document.head.appendChild(css)
 
   const show = () => {
@@ -151,9 +183,9 @@
       if (!c.video) c.ui.firstChild.style.display = 'none'
       document.body.appendChild(c.ui)
     }
-    c.ui.className = 'vc' + (c.video ? ' video' : '') + (c.flash ? ' flash' : '')
+    c.ui.className = 'vc' + (c.video ? ' video' : '') + (c.flash ? ' flash' : '') + (c.since ? ' live' : '')
     const [media, head, row] = c.ui.children
-    head.innerHTML = `<h2>${c.peer === 'habiba' ? 'Habiba' : 'Faizan'}</h2><p class="vc-status"></p>`
+    head.innerHTML = `<h2>${nameOf(c.peer).replace(/[<>&]/g, '')}</h2><p class="vc-status"></p>`
     const btn = (a, label, on, cls = '') => `<button data-a="${a}" class="${cls}"${on ? ' data-on' : ''}>${label}</button>`
     row.innerHTML = c.state === 'incoming' ? btn('decline', 'Decline', 0, 'red') + btn('accept', 'Accept', 0, 'green')
       : btn('mute', 'Mute', c.muted) + btn('speaker', 'Speaker', c.speaker) +
@@ -178,7 +210,7 @@
     if (!el) return
     const s = c.since ? Math.floor((Date.now() - c.since) / 1000) : 0
     el.textContent = c.lost ? 'Reconnecting…' : c.since ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-      : c.state === 'incoming' ? (c.video ? 'Video call' : 'Voice call') : c.state === 'calling' ? 'Calling…' : 'Connecting…'
+      : c.state === 'incoming' ? (c.video ? 'Video call' : 'Voice call') : c.state === 'calling' ? (c.rang ? 'Ringing…' : 'Waiting for them to open the chat…') : 'Connecting…'
   }
 
   // ---- Ringing ----
@@ -215,7 +247,7 @@
   const loadFinder = () => finder ||= (async () => {
     const v = await import(VISION + '/vision_bundle.mjs')
     const files = await v.FilesetResolver.forVisionTasks(VISION + '/wasm')
-    return v.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: 2 })
+    return v.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 2 })
   })().catch(() => { finder = null; return null })
 
   const VERT = 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'
@@ -237,7 +269,8 @@
     const c = call
     const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: new MediaStream(stream.getVideoTracks()) })
     await video.play()
-    const found = await Promise.race([loadFinder(), new Promise(r => setTimeout(r, 6000, null))])
+    let found = null
+    loadFinder().then(f => { found = f; note(f ? 'camera tools ready' : 'camera tools failed') })
     const view = document.createElement('canvas')
     view.width = video.videoWidth; view.height = video.videoHeight
     view.dataset.front = ''
@@ -264,7 +297,7 @@
         const l = dist(P(4), P(234)), r = dist(P(4), P(454))
         const turn = Math.abs(l - r) / (l + r)
         const n = { x: top[0] + (base[0] - top[0]) * 0.7, y: top[1] + (base[1] - top[1]) * 0.7, rx: half * 1.9, ry: len * 0.8, dx: down[0], dy: down[1],
-          k: 0.135 * Math.max(0, Math.min(1, 1 - (turn - 0.25) / 0.3)) }
+          k: 0.155 * Math.max(0, Math.min(1, 1 - (turn - 0.25) / 0.3)) }
         const old = faces.find(f => Math.hypot(f.x - n.x, f.y - n.y) < n.rx * 3)
         if (!old) { n.k *= 0.3; return n }
         // Calm jitter when still; follow at once when the phone or head moves.
@@ -282,12 +315,13 @@
       last = now
       const w = video.videoWidth, h = video.videoHeight
       if (view.width !== w || view.height !== h) { view.width = w; view.height = h; faces = [] }
-      try { if (found) shape(w, h) } catch { faces = [] }
+      try { if (found) { shape(w, h); if (faces.length && !c.seen) { c.seen = 1; note('face found') } } }
+      catch (e) { faces = []; if (!c.shapeError) { c.shapeError = 1; note('frame error ' + e.message) } }
       const cs = new Float32Array(8), ds = new Float32Array(8)
       faces.slice(0, 2).forEach((f, i) => { cs.set([f.x, f.y, f.rx, f.ry], i * 4); ds.set([f.dx, f.dy, f.k, 0], i * 4) })
       gl.viewport(0, 0, w, h)
       gl.uniform2f(U('size'), w, h); gl.uniform4fv(U('c[0]'), cs); gl.uniform4fv(U('d[0]'), ds)
-      gl.uniform1f(U('light'), c.flash ? 1.35 : 1.12)
+      gl.uniform1f(U('light'), 1.12)
       if (c.camOff) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -334,7 +368,7 @@
       tick()
       if (c.state === 'calling') send('ring', { video: c.video })
       if ((c.state === 'calling' || c.state === 'incoming') && ++c.rings % 2 === 0) beep()
-      if (!c.since && Date.now() - c.started > 60000) { send('end'); finish() }
+      if (!c.since && Date.now() - c.started > 120000) { send('end'); finish() }
       if (c.lost && Date.now() - c.lost > 30000) { send('end'); finish() }
       else if (c.lost && c.caller && Date.now() - c.tried > 6000) offer(true).catch(() => {})
     }, 1000)
@@ -354,6 +388,7 @@
     const id = call.id
     call.caller = true
     show()
+    note('calling, video ' + !!video)
     await open()
     if (call?.id !== id) return
     send('ring', { video })
@@ -361,7 +396,7 @@
     realFetch(SB + '/rest/v1/chat_messages', {
       method: 'POST',
       headers: { apikey: PUB, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: video ? '📹 Video call' : '📞 Voice call', sender: from, timestamp: Date.now(), type: 'text' }),
+      body: JSON.stringify({ text: video ? '📹 Video call, open the chat to answer' : '📞 Voice call, open the chat to answer', sender: from, timestamp: Date.now(), type: 'text' }),
     }).catch(() => {})
   }
 
@@ -386,7 +421,8 @@
     }
     pc.onconnectionstatechange = () => {
       if (call !== c) return
-      if (pc.connectionState === 'connected') { c.since ||= Date.now(); c.lost = 0; c.state = 'live' }
+      note('link ' + pc.connectionState)
+      if (pc.connectionState === 'connected') { c.since ||= Date.now(); c.lost = 0; c.state = 'live'; show() }
       if (['disconnected', 'failed'].includes(pc.connectionState)) { c.lost ||= Date.now(); c.tried = Date.now() - 4000 }
       tick()
     }
@@ -450,6 +486,7 @@
   }
   const fail = err => {
     if (!call || err?.message === 'ended') return
+    note('error ' + err?.name + ' ' + err?.message)
     const denied = err?.name === 'NotAllowedError'
     send('end'); finish()
     alert(denied ? 'Please allow the microphone and camera to make calls.' : `The call could not connect. (${err?.name}: ${err?.message})`)
@@ -471,10 +508,13 @@
       create(m.id, m.from, 'incoming', m.video)
       if (m.video) loadFinder()
       show(); beep()
+      send('ringing')
+      note('incoming ring')
       return
     }
     const c = call
     if (!c || c.id !== m.id) return
+    if (m.type === 'ringing' && !c.rang) { c.rang = true; note('other phone is ringing'); tick() }
     if (m.type === 'accept' && c.state === 'calling' && c.mic) { c.state = 'connecting'; show(); await peer(); await offer() }
     if (m.type === 'offer' && c.pc) {
       await c.pc.setRemoteDescription(m.sdp)
@@ -491,7 +531,17 @@
   // ---- Buttons in the + menu ----
   const PHONE = '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
   const CAM = '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>'
+  const svg = icon => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${icon}</svg>`
   new MutationObserver(() => {
+    const wake = document.querySelector('[data-testid="chat-wake-toggle"]')
+    if (wake && !wake.parentElement.querySelector('.vc-top')) {
+      for (const [label, icon, video] of [['Video call', CAM, true], ['Voice call', PHONE, false]]) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ig-hbtn vc-top', innerHTML: svg(icon) })
+        b.setAttribute('aria-label', label)
+        b.onclick = () => { audioCtx(); start(video).catch(fail) }
+        wake.before(b)
+      }
+    }
     const menu = document.querySelector('.ig-plus')
     if (!menu || menu.querySelector('[data-testid="voice-call"]')) return
     loadFinder()
@@ -512,7 +562,7 @@
   const app = await import('/secret-chat-app/assets/index-pushfix1.js')
   const themes = app.g, groups = app._
   if (!Array.isArray(themes) || !Array.isArray(groups) || themes.some(t => t.group === 'Us')) return
-  const pic = 'https://media.onlinestory.site/chat-media/sticker/custom/h-cb054fb368ae74713ad3b21b91c8c856.png'
+  const pic = 'https://thcorbmxxnverahxtvox.supabase.co/storage/v1/object/public/chat-media/sticker/custom/h-cb054fb368ae74713ad3b21b91c8c856.png'
   const tile = (shape, color) => `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='${color}' stroke-width='2' stroke-linecap='round'>${shape}</svg>`)}")`
   const heart = (x, y) => `<path transform='translate(${x} ${y})' d='M20 34C6 24 0 17 2 9C5 0 17 1 20 9C23 1 35 0 38 9C40 17 34 24 20 34Z'/>`
