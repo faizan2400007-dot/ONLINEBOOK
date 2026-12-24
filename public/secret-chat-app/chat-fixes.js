@@ -90,10 +90,10 @@
 // Private voice and video calls.
 ;(() => {
   const SB = 'https://thcorbmxxnverahxtvox.supabase.co'
-  const PUB = 'sb_publishable_N_i2Pi0HLWBykTIS1RI1KA_lhA4jJSR'
+  const PUB = 'sb_publishable_Dc14G2ScgyzgEZw-5GjAIA_00aXfi41'
   const TURN = 'https://call-turn.faizmus30.workers.dev'
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js'
-  let token = null, client = null, channel = null, ready = false, call = null
+  let token = null, client = null, channel = null, ready = false, call = null, why = '', starting = false
 
   // Reuse the chat's own login: note the token it sends to the database.
   const realFetch = window.fetch
@@ -120,7 +120,7 @@
     client.realtime.setAuth(token)
     channel = client.channel('calls', { config: { private: true, broadcast: { self: false } } })
     channel.on('broadcast', { event: 's' }, ({ payload }) => onSignal(payload).catch(fail))
-    channel.subscribe(status => { ready = status === 'SUBSCRIBED' })
+    channel.subscribe((status, err) => { ready = status === 'SUBSCRIBED'; why = ready ? '' : err?.message || status })
   }
   const lib = document.createElement('script')
   lib.src = LIB
@@ -343,8 +343,12 @@
   }
 
   const start = async video => {
+    if (call || starting) return
+    starting = true
+    for (let i = 0; i < 32 && !ready; i++) { connect(); await new Promise(r => setTimeout(r, 250)) }
+    starting = false
     if (call) return
-    if (!ready) return alert('Call is still connecting. Try again in a moment.')
+    if (!ready) return alert(`Call line did not connect. (${!window.supabase ? 'library not loaded' : !token ? 'no chat login seen' : why || 'timed out'})`)
     const from = me()
     create(crypto.randomUUID(), from === 'faizan' ? 'habiba' : 'faizan', 'calling', video)
     const id = call.id
@@ -502,3 +506,40 @@
     }
   }).observe(document.body, { childList: true, subtree: true })
 })()
+
+// "Us" themes: the same sticker wallpaper, in the same places, on new backgrounds.
+;(async () => {
+  const app = await import('/secret-chat-app/assets/index-pushfix1.js')
+  const themes = app.g, groups = app._
+  if (!Array.isArray(themes) || !Array.isArray(groups) || themes.some(t => t.group === 'Us')) return
+  const pic = 'https://media.onlinestory.site/chat-media/sticker/custom/h-cb054fb368ae74713ad3b21b91c8c856.png'
+  const tile = (shape, color) => `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='${color}' stroke-width='2' stroke-linecap='round'>${shape}</svg>`)}")`
+  const heart = (x, y) => `<path transform='translate(${x} ${y})' d='M20 34C6 24 0 17 2 9C5 0 17 1 20 9C23 1 35 0 38 9C40 17 34 24 20 34Z'/>`
+  const spark = (x, y) => `<path transform='translate(${x} ${y})' d='M8 0v5M8 11v5M0 8h5M11 8h5'/>`
+  const hearts = c => tile(heart(12, 14) + spark(58, 8) + heart(68, 72) + spark(20, 84), c)
+  const stars = c => tile(spark(14, 18) + spark(72, 40) + spark(34, 86) + `<circle cx='96' cy='100' r='2'/><circle cx='60' cy='12' r='1.5'/>`, c)
+  const flowers = c => tile(`<g transform='translate(30 30)'><circle r='5'/><circle cy='-11' r='6'/><circle cy='11' r='6'/><circle cx='-11' r='6'/><circle cx='11' r='6'/></g><g transform='translate(90 88) scale(.7)'><circle r='5'/><circle cy='-11' r='6'/><circle cy='11' r='6'/><circle cx='-11' r='6'/><circle cx='11' r='6'/></g>`, c)
+  const make = (id, name, pattern, from, to, out, dark) => ({
+    id: 'us-' + id, name, group: 'Us', mode: dark ? undefined : 'light', wallpaper: pic,
+    bg: `${pattern ? pattern + ' repeat, ' : ''}linear-gradient(180deg, ${from} 0%, ${to} 100%)`,
+    inBg: dark ? '#2b2530' : '#ffffff', outBg: out, accent: out,
+  })
+  // I Heart You with the sticker sitting inside each heart.
+  const heartStyle = document.createElement('style')
+  heartStyle.textContent = '.ig-wallpaper img[src$="#heart"]{box-sizing:border-box;aspect-ratio:1;object-fit:contain;padding:4% 7% 6% 3.5%;background:url(/secret-chat-app/wallpapers/iheart.png) center/contain no-repeat}'
+  document.head.appendChild(heartStyle)
+  const base = themes.find(t => t.id === 'iheartyou')
+  if (base) themes.push({ ...base, id: 'us-iheart', name: 'I Heart Us', group: 'Us', wallpaper: pic + '#heart' })
+  themes.push(
+    make('hearts', 'Us · Hearts', hearts('#a3243b'), '#fffdf9', '#fbe6e2', '#d61f3c'),
+    make('pink', 'Us · Pink Love', hearts('#ffffff'), '#ffc2d6', '#ff8fb1', '#e0356f'),
+    make('flowers', 'Us · Flowers', flowers('#d9779b'), '#fff7ee', '#ffe3ec', '#c84b7a'),
+    make('sky', 'Us · Sky', stars('#ffffff'), '#bfe3ff', '#e9f6ff', '#2f7fd6'),
+    make('lilac', 'Us · Lilac', hearts('#9b7ad6'), '#f6f0ff', '#e4d6ff', '#7c5cff'),
+    make('mint', 'Us · Mint', flowers('#4f9f78'), '#f3fff8', '#d3f2e2', '#238a5c'),
+    make('night', 'Us · Starry Night', stars('#f6d98b'), '#0b1030', '#241a4a', '#6c5ce7', true),
+    make('wine', 'Us · Red Velvet', hearts('#8f2a40'), '#2a0610', '#120207', '#d61f3c', true),
+  )
+  groups.unshift('Us')
+})().catch(() => {})
