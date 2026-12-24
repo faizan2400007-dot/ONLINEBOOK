@@ -154,53 +154,63 @@
 
   // ---- Screen ----
   const css = document.createElement('style')
-  css.textContent = `.vc{position:fixed;inset:0;z-index:99999;background:linear-gradient(#3a1020,#0b0508);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 70px) 20px calc(env(safe-area-inset-bottom) + 50px);font:16px -apple-system,sans-serif}
-.vc h2{font-size:30px;margin:0 0 8px;text-align:center}.vc p{opacity:.75;margin:0;text-align:center}
-.vc-row{display:flex;gap:28px}.vc button{width:76px;height:76px;border-radius:50%;border:0;background:#ffffff26;color:#fff;font-size:13px}
-.vc button[data-on]{background:#fff;color:#222}.vc .red{background:#e5383b}.vc .green{background:#2fb457}
-.vc>div:not(.vc-media){position:relative;z-index:3}.vc .vc-row{gap:14px;flex-wrap:wrap;justify-content:center}.vc button{width:68px;height:68px}
+  css.textContent = `.vc{position:fixed;inset:0;z-index:99999;background:radial-gradient(120% 80% at 50% 0,#5a1c33,#0b0508 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 56px) 16px calc(env(safe-area-inset-bottom) + 36px);font:16px -apple-system,sans-serif;animation:vc-in .25s ease}
+@keyframes vc-in{from{opacity:0;transform:scale(1.04)}}@keyframes vc-pulse{0%{box-shadow:0 0 0 0 #ff5c8d88}100%{box-shadow:0 0 0 34px #ff5c8d00}}
+.vc-head{position:relative;z-index:3;text-align:center;text-shadow:0 1px 8px #000a}.vc h2{font-size:28px;margin:14px 0 6px}.vc p{opacity:.8;margin:0}
+.vc-face{width:112px;height:112px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:44px;font-weight:600;background:linear-gradient(160deg,#ff7aa2,#c2255c);text-shadow:none}
+.vc:not(.live) .vc-face{animation:vc-pulse 1.6s infinite}.vc.video .vc-face,.vc.video.live .vc-face{display:none}
+.vc-row{position:relative;z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:14px;max-width:420px}
+.vc-btn{width:66px;border:0;background:none;color:#fff;font-size:12px;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;text-shadow:0 1px 4px #000}
+.vc-btn i{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:#ffffff2b;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .12s,background .2s}
+.vc-btn:active i{transform:scale(.92)}.vc-btn[data-on] i{background:#fff;color:#222}.vc-btn.red i{background:#e5383b}.vc-btn.green i{background:#2fb457}.vc-btn *{pointer-events:none}
 .vc-media{position:absolute;inset:0;background:#000}.vc-media video{width:100%;height:100%;object-fit:cover}
-.vc-media canvas{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 14px);width:110px;border-radius:16px;z-index:2}
+.vc-media canvas{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 14px);width:110px;border-radius:16px;z-index:3}
 .vc-media canvas[data-front]{transform:scaleX(-1)}
-.vc.video h2,.vc.video p{text-shadow:0 1px 6px #000;text-align:left}.vc.video>div:nth-child(2){align-self:flex-start;margin-top:-40px}
 .vc.video:not(.live) .vc-media canvas{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0}
-.vc.flash{background:#fff6e8;color:#222}
-.vc.flash .vc-media{inset:19% 17% 27%;border-radius:36px;overflow:hidden;box-shadow:0 0 50px #fff}
-.vc.flash .vc-media canvas{inset:0;width:100%;height:100%;object-fit:cover;border-radius:36px}
-.vc.flash.live .vc-media canvas{inset:auto 8px 8px auto;width:80px;height:auto;border-radius:14px}
-.vc.flash h2,.vc.flash p{color:#222;text-shadow:none}
-.vc.flash button{background:#0000001f;color:#222}.vc.flash button[data-on]{background:#222;color:#fff}.vc.flash .red{color:#fff;background:#e5383b}
-.vc-top{width:42px;height:42px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;flex:none}
-[data-testid="chat-wake-toggle"]:not([data-active]),[data-testid="chat-music-toggle"]{display:none!important}`
+.vc.video.live .vc-head{align-self:flex-start;text-align:left}.vc.video.live h2{margin-top:0}
+.vc-glow{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .35s ease;background:radial-gradient(ellipse 75% 62% at 50% 45%,#fff4e200 52%,#fff4e2b8 78%,#fff8ee 100%);box-shadow:inset 0 0 60px 22px #fff6e8}
+.vc.flash .vc-glow{opacity:1}`
   document.head.appendChild(css)
 
+  const ICONS = {
+    mute: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    speaker: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+    camera: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>',
+    flip: '<path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/>',
+    flash: '<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+    end: '<path d="M3 15c5-6 13-6 18 0l-3 3-3-2v-3c-2-.7-4-.7-6 0v3l-3 2z"/>',
+  }
   const show = () => {
     const c = call
     if (!c) return
     if (!c.ui) {
       c.ui = document.createElement('div')
-      c.ui.innerHTML = '<div class="vc-media"><video autoplay playsinline muted></video></div><div></div><div class="vc-row"></div>'
+      c.ui.innerHTML = '<div class="vc-media"><video autoplay playsinline muted></video></div><div class="vc-glow"></div><div class="vc-head"></div><div class="vc-row"></div>'
       if (!c.video) c.ui.firstChild.style.display = 'none'
       document.body.appendChild(c.ui)
     }
-    c.ui.className = 'vc' + (c.video ? ' video' : '') + (c.flash ? ' flash' : '') + (c.since ? ' live' : '')
-    const [media, head, row] = c.ui.children
-    head.innerHTML = `<h2>${nameOf(c.peer).replace(/[<>&]/g, '')}</h2><p class="vc-status"></p>`
-    const btn = (a, label, on, cls = '') => `<button data-a="${a}" class="${cls}"${on ? ' data-on' : ''}>${label}</button>`
-    row.innerHTML = c.state === 'incoming' ? btn('decline', 'Decline', 0, 'red') + btn('accept', 'Accept', 0, 'green')
-      : btn('mute', 'Mute', c.muted) + btn('speaker', 'Speaker', c.speaker) +
-        (c.video ? btn('camera', 'Cam off', c.camOff) + btn('flip', 'Flip', 0) + btn('flash', 'Flash', c.flash) : '') +
-        btn('end', 'End', 0, 'red')
+    c.ui.className = 'vc' + (c.video ? ' video' : '') + (c.flash && !c.back ? ' flash' : '') + (c.since ? ' live' : '')
+    const [media, , head, row] = c.ui.children
+    const name = nameOf(c.peer).replace(/[<>&]/g, '')
+    head.innerHTML = `<div class="vc-face">${[...name][0] || ''}</div><h2>${name}</h2><p class="vc-status"></p>`
+    const btn = (a, label, icon, on, cls = '') => `<button class="vc-btn ${cls}" data-a="${a}"${on ? ' data-on' : ''}><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICONS[icon]}</svg></i>${label}</button>`
+    row.innerHTML = c.state === 'incoming' ? btn('decline', 'Decline', 'end', 0, 'red') + btn('accept', 'Accept', 'phone', 0, 'green')
+      : (c.silent ? btn('hear', 'Tap to hear', 'speaker', 0, 'green') : '') + btn('mute', 'Mute', 'mute', c.muted) +
+        (c.outputs ? btn('speaker', 'Speaker', 'speaker', c.speaker) : '') +
+        (c.video ? btn('camera', 'Camera off', 'camera', c.camOff) + btn('flip', 'Flip', 'flip') + (c.back ? '' : btn('flash', 'Flash', 'flash', c.flash)) : '') +
+        btn('end', 'End', 'end', 0, 'red')
     if (c.view && !c.view.isConnected) media.appendChild(c.view)
     c.ui.onclick = e => {
       const a = e.target.dataset.a
       if (a === 'accept') accept().catch(fail)
       if (a === 'decline') { send('decline'); finish() }
       if (a === 'end') { send('end'); finish() }
+      if (a === 'hear') c.audio?.play().then(() => { c.silent = false; show() }).catch(() => {})
       if (a === 'mute') { c.muted = !c.muted; c.mic?.getAudioTracks().forEach(t => { t.enabled = !c.muted }); show() }
       if (a === 'speaker') speaker().catch(() => {})
       if (a === 'camera') { c.camOff = !c.camOff; show() }
-      if (a === 'flip') flip().catch(() => {})
+      if (a === 'flip') flip().then(show).catch(() => {})
       if (a === 'flash') { c.flash = !c.flash; show() }
     }
     tick()
@@ -210,7 +220,7 @@
     if (!el) return
     const s = c.since ? Math.floor((Date.now() - c.since) / 1000) : 0
     el.textContent = c.lost ? 'Reconnecting…' : c.since ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-      : c.state === 'incoming' ? (c.video ? 'Video call' : 'Voice call') : c.state === 'calling' ? (c.rang ? 'Ringing…' : 'Waiting for them to open the chat…') : 'Connecting…'
+      : c.state === 'incoming' ? (c.video ? 'Video call' : 'Voice call') : c.linked ? 'Connecting audio…' : c.state === 'calling' ? (c.rang ? 'Ringing…' : 'Waiting for them to open the chat…') : 'Connecting…'
   }
 
   // ---- Ringing ----
@@ -258,7 +268,7 @@
       float k=d[i].z; if(k<=0.) continue;
       vec2 down=d[i].xy, side=vec2(down.y,-down.x), q=px-c[i].xy;
       float x=dot(q,side), y=dot(q,down), r=x*x/(c[i].z*c[i].z)+y*y/(c[i].w*c[i].w);
-      if(r<1.) px+=side*x*k*(1.-r)*(1.-r);
+      if(r<1.) px+=side*x*k*(1.-smoothstep(.3,1.,r));
     }
     vec3 col=texture2D(t,px/size).rgb;
     gl_FragColor=vec4(1.-pow(1.-col,vec3(light)),1.);
@@ -296,8 +306,8 @@
         const down = [(base[0] - top[0]) / len, (base[1] - top[1]) / len]
         const l = dist(P(4), P(234)), r = dist(P(4), P(454))
         const turn = Math.abs(l - r) / (l + r)
-        const n = { x: top[0] + (base[0] - top[0]) * 0.7, y: top[1] + (base[1] - top[1]) * 0.7, rx: half * 1.9, ry: len * 0.8, dx: down[0], dy: down[1],
-          k: 0.155 * Math.max(0, Math.min(1, 1 - (turn - 0.25) / 0.3)) }
+        const n = { x: top[0] + (base[0] - top[0]) * 0.7, y: top[1] + (base[1] - top[1]) * 0.7, rx: half * 1.9, ry: len * 0.85, dx: down[0], dy: down[1],
+          k: 0.087 * Math.max(0, Math.min(1, 1 - (turn - 0.25) / 0.3)) }
         const old = faces.find(f => Math.hypot(f.x - n.x, f.y - n.y) < n.rx * 3)
         if (!old) { n.k *= 0.3; return n }
         // Calm jitter when still; follow at once when the phone or head moves.
@@ -333,6 +343,45 @@
     return new MediaStream([...stream.getAudioTracks(), ...view.captureStream(30).getVideoTracks()])
   }
 
+  const primeAudio = c => {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record' } catch {}
+    c.audio = document.createElement('audio')
+    c.audio.autoplay = true
+    c.audio.setAttribute('playsinline', '')
+    document.body.appendChild(c.audio)
+    c.remote = new MediaStream()
+    c.audio.srcObject = c.remote
+    c.audio.play().catch(() => {})
+    navigator.mediaDevices.enumerateDevices().then(all => { c.outputs = c.audio.setSinkId && all.find(d => d.kind === 'audiooutput' && /speaker/i.test(d.label))?.deviceId }).catch(() => {})
+  }
+  const play = c => c.audio.play().then(() => { if (c.silent) { c.silent = false; show() } })
+    .catch(e => { if (e.name !== 'AbortError') { c.silent = true; note('playback blocked ' + e.name); show() } })
+
+  // Relay details are fetched early so answering is quick.
+  let iceCache = null, iceAt = 0
+  const getIce = () => {
+    if (iceCache && Date.now() - iceAt < 3600000) return iceCache
+    iceAt = Date.now()
+    return iceCache = realFetch(TURN, { method: 'POST', headers: { Authorization: 'Bearer ' + token } })
+      .then(async r => { if (!r.ok) throw new Error('relay ' + r.status); return [].concat((await r.json()).iceServers) })
+      .catch(e => { note('no relay: ' + e.message); iceCache = null; return [{ urls: 'stun:stun.cloudflare.com:3478' }] })
+  }
+
+  // "Connected" is only shown once sound data is really arriving.
+  const watch = async c => {
+    if (!c.pc || c.pc.connectionState !== 'connected') return
+    let got = 0, sent = 0, heard = 0, said = 0, frames = 0
+    ;(await c.pc.getStats()).forEach(r => {
+      if (r.type === 'inbound-rtp' && r.kind === 'audio') { got = r.packetsReceived; heard = r.totalAudioEnergy || 0 }
+      if (r.type === 'outbound-rtp' && r.kind === 'audio') sent = r.packetsSent
+      if (r.type === 'media-source' && r.kind === 'audio') said = r.totalAudioEnergy || 0
+      if (r.type === 'inbound-rtp' && r.kind === 'video') frames = r.framesDecoded
+    })
+    if (call !== c) return
+    if (got > 0 && !c.since) { c.since = Date.now(); c.state = 'live'; note('audio arriving'); show() }
+    if (++c.checks === 4 || c.checks === 15) note(`sent ${sent} got ${got} mic ${said.toFixed(4)} heard ${heard.toFixed(4)} video ${frames} player ${c.audio.paused ? 'paused' : 'playing'}`)
+  }
+
   const open = async () => {
     const c = call
     const raw = await getMedia(c.video)
@@ -366,6 +415,7 @@
       const c = call
       if (!c) return
       tick()
+      watch(c).catch(() => {})
       if (c.state === 'calling') send('ring', { video: c.video })
       if ((c.state === 'calling' || c.state === 'incoming') && ++c.rings % 2 === 0) beep()
       if (!c.since && Date.now() - c.started > 120000) { send('end'); finish() }
@@ -373,6 +423,8 @@
       else if (c.lost && c.caller && Date.now() - c.tried > 6000) offer(true).catch(() => {})
     }, 1000)
     call.rings = 0
+    call.checks = 0
+    getIce()
     navigator.wakeLock?.request('screen').then(l => { if (call?.id === id) call.lock = l; else l.release() }).catch(() => {})
   }
 
@@ -387,6 +439,7 @@
     create(crypto.randomUUID(), from === 'faizan' ? 'habiba' : 'faizan', 'calling', video)
     const id = call.id
     call.caller = true
+    primeAudio(call)
     show()
     note('calling, video ' + !!video)
     await open()
@@ -402,27 +455,28 @@
 
   const peer = async () => {
     const c = call
-    let ice = [{ urls: 'stun:stun.cloudflare.com:3478' }]
-    try {
-      const r = await realFetch(TURN, { method: 'POST', headers: { Authorization: 'Bearer ' + token } })
-      if (r.ok) ice = [].concat((await r.json()).iceServers)
-    } catch {}
+    const ice = await getIce()
     if (call !== c) throw new Error('ended')
-    const pc = new RTCPeerConnection({ iceServers: ice })
+    const pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' })
     c.pc = pc
     c.mic.getTracks().forEach(t => pc.addTrack(t, c.mic))
     pc.onicecandidate = e => e.candidate && send('ice', { candidate: e.candidate.toJSON() })
     pc.ontrack = e => {
-      c.audio ||= Object.assign(new Audio(), { autoplay: true })
-      c.remote = e.streams[0]
-      c.audio.srcObject = c.remote
-      if (c.video) c.ui.querySelector('video').srcObject = c.remote
-      c.audio.play().catch(() => c.ui?.addEventListener('click', () => c.audio.play(), { once: true }))
+      c.remote.addTrack(e.track)
+      if (e.track.kind === 'audio') {
+        c.audio.srcObject = new MediaStream([e.track])
+        e.track.onunmute = () => play(c)
+        play(c)
+      } else {
+        const v = c.ui.querySelector('video')
+        v.srcObject = new MediaStream([e.track])
+        v.play().catch(() => {})
+      }
     }
     pc.onconnectionstatechange = () => {
       if (call !== c) return
       note('link ' + pc.connectionState)
-      if (pc.connectionState === 'connected') { c.since ||= Date.now(); c.lost = 0; c.state = 'live'; show() }
+      if (pc.connectionState === 'connected') { c.linked = true; c.lost = 0; play(c); ctx?.suspend().catch(() => {}) }
       if (['disconnected', 'failed'].includes(pc.connectionState)) { c.lost ||= Date.now(); c.tried = Date.now() - 4000 }
       tick()
     }
@@ -439,7 +493,7 @@
   const accept = async () => {
     const c = call
     c.state = 'connecting'
-    audioCtx()
+    primeAudio(c)
     show()
     await open()
     await peer()
@@ -448,23 +502,9 @@
 
   const speaker = async () => {
     const c = call
-    if (!c?.audio) return
+    if (!c?.audio?.setSinkId) return
     c.speaker = !c.speaker
-    const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput')
-    const named = outs.find(d => /speaker/i.test(d.label))
-    if (c.audio.setSinkId && named) await c.audio.setSinkId(c.speaker ? named.deviceId : '')
-    else if (c.speaker) {
-      // iPhone does not let a website pick the output, so make the voice louder.
-      const a = audioCtx()
-      await a.resume()
-      if (a.state === 'running' && c.remote) {
-        c.boost = a.createMediaStreamSource(c.remote)
-        const g = a.createGain(), limit = a.createDynamicsCompressor()
-        g.gain.value = 2.2
-        c.boost.connect(g).connect(limit).connect(a.destination)
-        c.audio.muted = true
-      }
-    } else { c.boost?.disconnect(); c.audio.muted = false }
+    await c.audio.setSinkId(c.speaker ? c.outputs : '')
     show()
   }
 
@@ -477,8 +517,10 @@
     c.mic?.getTracks().forEach(t => t.stop())
     c.raw?.getTracks().forEach(t => t.stop())
     cancelAnimationFrame(c.raf)
-    c.boost?.disconnect()
-    if (c.audio) c.audio.srcObject = null
+    if (c.audio) { c.audio.srcObject = null; c.audio.remove() }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto' } catch {}
+    ctx?.suspend().catch(() => {})
+    if (!c.since) note('ended before audio, ' + c.state)
     c.lock?.release().catch(() => {})
     c.ui?.remove()
     // After a connected call, go straight to the home screen.
@@ -531,17 +573,7 @@
   // ---- Buttons in the + menu ----
   const PHONE = '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
   const CAM = '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>'
-  const svg = icon => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${icon}</svg>`
   new MutationObserver(() => {
-    const wake = document.querySelector('[data-testid="chat-wake-toggle"]')
-    if (wake && !wake.parentElement.querySelector('.vc-top')) {
-      for (const [label, icon, video] of [['Video call', CAM, true], ['Voice call', PHONE, false]]) {
-        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ig-hbtn vc-top', innerHTML: svg(icon) })
-        b.setAttribute('aria-label', label)
-        b.onclick = () => { audioCtx(); start(video).catch(fail) }
-        wake.before(b)
-      }
-    }
     const menu = document.querySelector('.ig-plus')
     if (!menu || menu.querySelector('[data-testid="voice-call"]')) return
     loadFinder()
