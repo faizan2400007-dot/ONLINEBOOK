@@ -93,6 +93,7 @@
   const PUB = 'sb_publishable_Dc14G2ScgyzgEZw-5GjAIA_00aXfi41'
   const TURN = 'https://call-turn.faizmus30.workers.dev'
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js'
+  let downSince = 0, queue = Promise.resolve()
   let token = null, client = null, channel = null, ready = false, call = null, why = '', starting = false
 
   // Reuse the chat's own login: note the token it sends to the database.
@@ -130,22 +131,24 @@
     client?.realtime.disconnect()
     channel = client = null
     ready = false
+    downSince = 0
     connect()
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !call) reconnect() })
   const connect = () => {
-    if (channel && !ready && !call && Date.now() - joined > 12000) return reconnect()
+    if (channel && !ready && Date.now() - (downSince || joined) > (call ? 5000 : 12000)) return reconnect()
     if (channel || !token || !window.supabase) return
     joined = Date.now()
     loadNames()
-    loadFinder()
     client = window.supabase.createClient(SB, PUB, {
       accessToken: async () => token,
     })
     client.realtime.setAuth(token)
     channel = client.channel('calls', { config: { private: true, broadcast: { self: false } } })
-    channel.on('broadcast', { event: 's' }, ({ payload }) => onSignal(payload).catch(fail))
-    channel.subscribe((status, err) => { ready = status === 'SUBSCRIBED'; why = ready ? '' : err?.message || status; note('line ' + (ready ? 'ready' : why)) })
+    const line = channel
+    // One signal at a time, so offer, answer and candidates cannot overlap.
+    line.on('broadcast', { event: 's' }, ({ payload }) => { queue = queue.then(() => onSignal(payload)).catch(fail) })
+    line.subscribe((status, err) => { if (line !== channel) return; ready = status === 'SUBSCRIBED'; downSince = ready ? 0 : downSince || Date.now(); why = ready ? '' : err?.message || status; note('line ' + (ready ? 'ready' : why)) })
   }
   const lib = document.createElement('script')
   lib.src = LIB
@@ -164,9 +167,9 @@
 .vc-btn i{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:#ffffff2b;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .12s,background .2s}
 .vc-btn:active i{transform:scale(.92)}.vc-btn[data-on] i{background:#fff;color:#222}.vc-btn.red i{background:#e5383b}.vc-btn.green i{background:#2fb457}.vc-btn *{pointer-events:none}
 .vc-media{position:absolute;inset:0;background:#000}.vc-media video{width:100%;height:100%;object-fit:cover}
-.vc-media canvas{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 14px);width:110px;border-radius:16px;z-index:3}
-.vc-media canvas[data-front]{transform:scaleX(-1)}
-.vc.video:not(.live) .vc-media canvas{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0}
+.vc-media video.self{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 14px);width:110px;border-radius:16px;z-index:3}
+.vc-media video.self[data-front]{transform:scaleX(-1)}
+.vc.video:not(.live) .vc-media video.self{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0}
 .vc.video.live .vc-head{align-self:flex-start;text-align:left}.vc.video.live h2{margin-top:0}
 .vc-glow{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .35s ease;background:radial-gradient(ellipse 75% 62% at 50% 45%,#fff4e200 52%,#fff4e2b8 78%,#fff8ee 100%);box-shadow:inset 0 0 60px 22px #fff6e8}
 .vc.flash .vc-glow{opacity:1}`
@@ -209,7 +212,7 @@
       if (a === 'hear') c.audio?.play().then(() => { c.silent = false; show() }).catch(() => {})
       if (a === 'mute') { c.muted = !c.muted; c.mic?.getAudioTracks().forEach(t => { t.enabled = !c.muted }); show() }
       if (a === 'speaker') speaker().catch(() => {})
-      if (a === 'camera') { c.camOff = !c.camOff; show() }
+      if (a === 'camera') { c.camOff = !c.camOff; c.raw?.getVideoTracks().forEach(t => { t.enabled = !c.camOff }); show() }
       if (a === 'flip') flip().then(show).catch(() => {})
       if (a === 'flash') { c.flash = !c.flash; show() }
     }
@@ -250,97 +253,14 @@
     }
   }
 
-  // ---- Camera frames ----
-  const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14'
-  const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
-  let finder = null
-  const loadFinder = () => finder ||= (async () => {
-    const v = await import(VISION + '/vision_bundle.mjs')
-    const files = await v.FilesetResolver.forVisionTasks(VISION + '/wasm')
-    return v.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 2 })
-  })().catch(() => { finder = null; return null })
-
-  const VERT = 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'
-  const FRAG = `precision highp float;varying vec2 v;uniform sampler2D t;uniform vec2 size;uniform vec4 c[2],d[2];uniform float light;
-  void main(){
-    vec2 px=v*size;
-    for(int i=0;i<2;i++){
-      float k=d[i].z; if(k<=0.) continue;
-      vec2 down=d[i].xy, side=vec2(down.y,-down.x), q=px-c[i].xy;
-      float x=dot(q,side), y=dot(q,down), r=x*x/(c[i].z*c[i].z)+y*y/(c[i].w*c[i].w);
-      if(r<1.) px+=side*x*k*(1.-smoothstep(.3,1.,r));
-    }
-    vec3 col=texture2D(t,px/size).rgb;
-    gl_FragColor=vec4(1.-pow(1.-col,vec3(light)),1.);
-  }`
-
-  // Draws the camera into a canvas; that canvas is both the small self view and what is sent.
-  const studio = async (stream) => {
-    const c = call
-    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: new MediaStream(stream.getVideoTracks()) })
-    await video.play()
-    let found = null
-    loadFinder().then(f => { found = f; note(f ? 'camera tools ready' : 'camera tools failed') })
-    const view = document.createElement('canvas')
-    view.width = video.videoWidth; view.height = video.videoHeight
-    view.dataset.front = ''
-    const gl = view.getContext('webgl')
-    const pr = gl.createProgram()
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(pr, sh)
-    }
-    gl.linkProgram(pr); gl.useProgram(pr)
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    const U = n => gl.getUniformLocation(pr, n)
-    let faces = [], last = 0
-    const shape = (w, h) => {
-      const out = found.detectForVideo(video, performance.now()).faceLandmarks || []
-      const next = out.map(m => {
-        const P = i => [m[i].x * w, m[i].y * h], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
-        const top = P(168), base = P(2), len = dist(top, base) || 1, half = dist(P(129), P(358)) / 2
-        const down = [(base[0] - top[0]) / len, (base[1] - top[1]) / len]
-        const l = dist(P(4), P(234)), r = dist(P(4), P(454))
-        const turn = Math.abs(l - r) / (l + r)
-        const n = { x: top[0] + (base[0] - top[0]) * 0.7, y: top[1] + (base[1] - top[1]) * 0.7, rx: half * 1.9, ry: len * 0.85, dx: down[0], dy: down[1],
-          k: 0.087 * Math.max(0, Math.min(1, 1 - (turn - 0.25) / 0.3)) }
-        const old = faces.find(f => Math.hypot(f.x - n.x, f.y - n.y) < n.rx * 3)
-        if (!old) { n.k *= 0.3; return n }
-        // Calm jitter when still; follow at once when the phone or head moves.
-        const a = Math.min(1, 0.45 + Math.hypot(n.x - old.x, n.y - old.y) / n.rx * 4)
-        for (const key of ['x', 'y', 'rx', 'ry', 'dx', 'dy']) n[key] = old[key] + (n[key] - old[key]) * a
-        n.k = old.k + (n.k - old.k) * 0.3
-        return n
-      })
-      faces = next
-    }
-    const draw = now => {
-      if (call !== c) return video.srcObject = null
-      c.raf = requestAnimationFrame(draw)
-      if (now - last < 30 || video.readyState < 2) return
-      last = now
-      const w = video.videoWidth, h = video.videoHeight
-      if (view.width !== w || view.height !== h) { view.width = w; view.height = h; faces = [] }
-      try { if (found) { shape(w, h); if (faces.length && !c.seen) { c.seen = 1; note('face found') } } }
-      catch (e) { faces = []; if (!c.shapeError) { c.shapeError = 1; note('frame error ' + e.message) } }
-      const cs = new Float32Array(8), ds = new Float32Array(8)
-      faces.slice(0, 2).forEach((f, i) => { cs.set([f.x, f.y, f.rx, f.ry], i * 4); ds.set([f.dx, f.dy, f.k, 0], i * 4) })
-      gl.viewport(0, 0, w, h)
-      gl.uniform2f(U('size'), w, h); gl.uniform4fv(U('c[0]'), cs); gl.uniform4fv(U('d[0]'), ds)
-      gl.uniform1f(U('light'), 1.12)
-      if (c.camOff) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return }
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    }
-    c.view = view
-    c.source = video
+  // Own preview shows the raw camera; the same track is what gets sent.
+  const preview = c => {
+    c.view ||= Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true, className: 'self' })
+    c.view.srcObject = new MediaStream(c.raw.getVideoTracks())
+    if (c.back) delete c.view.dataset.front
+    else c.view.dataset.front = ''
     show()
-    draw(performance.now())
-    return new MediaStream([...stream.getAudioTracks(), ...view.captureStream(30).getVideoTracks()])
+    c.view.play().catch(() => {})
   }
 
   const primeAudio = c => {
@@ -361,7 +281,7 @@
   const getIce = () => {
     if (iceCache && Date.now() - iceAt < 3600000) return iceCache
     iceAt = Date.now()
-    return iceCache = realFetch(TURN, { method: 'POST', headers: { Authorization: 'Bearer ' + token } })
+    return iceCache = realFetch(TURN, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout?.(5000) })
       .then(async r => { if (!r.ok) throw new Error('relay ' + r.status); return [].concat((await r.json()).iceServers) })
       .catch(e => { note('no relay: ' + e.message); iceCache = null; return [{ urls: 'stun:stun.cloudflare.com:3478' }] })
   }
@@ -386,25 +306,29 @@
     const raw = await getMedia(c.video)
     if (call !== c) { raw.getTracks().forEach(t => t.stop()); throw new Error('ended') }
     c.raw = raw
-    c.mic = c.video ? await studio(raw) : raw
-    if (call !== c) throw new Error('ended')
+    c.mic = raw
+    if (c.video) preview(c)
   }
 
   const flip = async () => {
     const c = call
-    if (!c?.source || c.flipping) return
+    if (!c?.video || !c.raw || c.flipping) return
     c.flipping = true
-    const facing = c.back ? 'user' : 'environment'
+    const use = async back => {
+      const s = await navigator.mediaDevices.getUserMedia({ video: CAMERA(back ? 'environment' : 'user') })
+      const track = s.getVideoTracks()[0]
+      if (call !== c) return track.stop()
+      track.enabled = !c.camOff
+      c.raw.addTrack(track)
+      c.back = back
+      await c.pc?.getSenders().find(x => x.track?.kind === 'video' || x === c.videoSender)?.replaceTrack(track)
+      preview(c)
+    }
     try {
+      // Phones allow one open camera at a time, so stop the old one first.
+      c.videoSender = c.pc?.getSenders().find(x => x.track?.kind === 'video')
       c.raw.getVideoTracks().forEach(t => { t.stop(); c.raw.removeTrack(t) })
-      const s = await navigator.mediaDevices.getUserMedia({ video: CAMERA(facing) })
-      if (call !== c) return s.getTracks().forEach(t => t.stop())
-      c.raw.addTrack(s.getVideoTracks()[0])
-      c.back = !c.back
-      c.source.srcObject = s
-      await c.source.play()
-      if (c.back) delete c.view.dataset.front
-      else c.view.dataset.front = ''
+      await use(!c.back).catch(() => use(c.back))
     } finally { c.flipping = false }
   }
 
@@ -419,7 +343,9 @@
       if ((c.state === 'calling' || c.state === 'incoming') && ++c.rings % 2 === 0) beep()
       if (!c.since && Date.now() - c.started > 120000) { send('end'); finish() }
       if (c.lost && Date.now() - c.lost > 30000) { send('end'); finish() }
-      else if (c.lost && c.caller && Date.now() - c.tried > 6000) offer(true).catch(() => {})
+      else if (c.pc && c.caller && c.pc.signalingState === 'have-local-offer') { if (Date.now() - c.tried > 3000) resend('offer') }
+      else if (c.pc && c.caller && c.lost && Date.now() - c.tried > 6000) offer(true).catch(() => {})
+      if (c.pc && !c.caller && !c.pc.remoteDescription) send('accept')
     }, 1000)
     call.rings = 0
     call.checks = 0
@@ -467,7 +393,7 @@
         e.track.onunmute = () => play(c)
         play(c)
       } else {
-        const v = c.ui.querySelector('video')
+        const v = c.ui.querySelector('video:not(.self)')
         v.srcObject = new MediaStream([e.track])
         v.play().catch(() => {})
       }
@@ -480,6 +406,13 @@
       tick()
     }
     return pc
+  }
+  // The stored description includes the candidates found so far.
+  const resend = type => {
+    const d = call?.pc?.localDescription
+    if (d?.type !== type) return
+    call.tried = Date.now()
+    send(type, { sdp: { type, sdp: d.sdp } })
   }
   const offer = async restart => {
     const c = call
@@ -549,7 +482,7 @@
     note('error ' + err?.name + ' ' + err?.message)
     const denied = err?.name === 'NotAllowedError'
     send('end'); finish()
-    alert(denied ? 'Please allow the microphone and camera to make calls.' : `The call could not connect. (${err?.name}: ${err?.message})`)
+    alert(denied ? 'Please allow the microphone and camera to make calls.' : err?.name === 'NotFoundError' ? 'No microphone or camera was found on this phone.' : err?.name === 'NotReadableError' ? 'The microphone or camera is being used by another app. Close it and try again.' : !navigator.mediaDevices ? 'This browser does not support calls.' : `The call could not connect. (${err?.name}: ${err?.message})`)
   }
   window.addEventListener('pagehide', () => { if (call) { send('end'); finish() } })
 
@@ -566,7 +499,6 @@
       if (call?.state === 'calling' && mine === 'habiba') finish()
       if (call) return send('busy', { id: m.id })
       create(m.id, m.from, 'incoming', m.video)
-      if (m.video) loadFinder()
       show(); beep()
       send('ringing')
       note('incoming ring')
@@ -577,12 +509,15 @@
     if (m.type === 'ringing' && !c.rang) { c.rang = true; note('other phone is ringing'); tick() }
     if (m.type === 'accept' && c.state === 'calling' && c.mic) { c.state = 'connecting'; show(); await peer(); await offer() }
     if (m.type === 'offer' && c.pc) {
-      await c.pc.setRemoteDescription(m.sdp)
-      const a = await c.pc.createAnswer()
-      await c.pc.setLocalDescription(a)
-      send('answer', { sdp: { type: a.type, sdp: a.sdp } })
+      if (c.pc.remoteDescription?.sdp === m.sdp.sdp) resend('answer')
+      else {
+        await c.pc.setRemoteDescription(m.sdp)
+        const a = await c.pc.createAnswer()
+        await c.pc.setLocalDescription(a)
+        send('answer', { sdp: { type: a.type, sdp: a.sdp } })
+      }
     }
-    if (m.type === 'answer' && c.pc) await c.pc.setRemoteDescription(m.sdp)
+    if (m.type === 'answer' && c.pc?.signalingState === 'have-local-offer') await c.pc.setRemoteDescription(m.sdp)
     if (m.type === 'ice') c.queue.push(m.candidate)
     if (c.pc?.remoteDescription) for (const x of c.queue.splice(0)) await c.pc.addIceCandidate(x).catch(() => {})
     if (m.type === 'decline' || m.type === 'busy' || m.type === 'end') finish()
@@ -594,7 +529,6 @@
   new MutationObserver(() => {
     const menu = document.querySelector('.ig-plus')
     if (!menu || menu.querySelector('[data-testid="voice-call"]')) return
-    loadFinder()
     for (const [id, label, icon, video] of [['voice-call', 'Voice call', PHONE, false], ['video-call', 'Video call', CAM, true]]) {
       const b = document.createElement('button')
       b.type = 'button'
