@@ -179,6 +179,7 @@
     mute: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     earpiece: '<path d="M7 3h10v18H7zM10 6h4"/>',
     bluetooth: '<path d="M7 7l10 10-5 4V3l5 4L7 17"/>',
+    loud: '<path d="M4 9v6h4l5 4V5L8 9zM17 7v10M21 5v14"/>',
     wired: '<path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z"/>',
     speaker: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
     camera: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>',
@@ -187,6 +188,8 @@
     phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
     end: '<path d="M3 15c5-6 13-6 18 0l-3 3-3-2v-3c-2-.7-4-.7-6 0v3l-3 2z"/>',
   }
+  const icon = kind => ICONS[kind] ? kind : kind === 'auto' ? 'phone' : 'speaker'
+  const label = (c, kind) => NAMES[kind] || (c.routes?.find(r => r.kind === kind)?.name || 'Device').replace(/[<>&"]/g, '').slice(0, 24)
   const show = () => {
     const c = call
     if (!c) return
@@ -203,11 +206,11 @@
     const btn = (a, label, icon, on, cls = '') => `<button class="vc-btn ${cls}" data-a="${a}"${on ? ' data-on' : ''}><i><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICONS[icon]}</svg></i>${label}</button>`
     row.innerHTML = c.state === 'incoming' ? btn('decline', 'Decline', 'end', 0, 'red') + btn('accept', 'Accept', 'phone', 0, 'green')
       : (c.silent ? btn('hear', 'Tap to hear', 'speaker', 0, 'green') : '') + btn('mute', 'Mute', 'mute', c.muted) +
-        (c.route ? btn('output', NAMES[c.route], c.route === 'auto' ? 'phone' : c.route, c.picker) : '') +
+        (c.route ? btn('output', label(c, c.route), icon(c.route), c.picker) : '') +
         (c.video ? btn('camera', 'Camera off', 'camera', c.camOff) + btn('flip', 'Flip', 'flip') + (c.back ? '' : btn('flash', 'Flash', 'flash', c.flash)) : '') +
         btn('end', 'End', 'end', 0, 'red')
     if (c.picker && c.routes && c.state !== 'incoming') row.insertAdjacentHTML('afterbegin', '<div class="vc-pick">' + c.routes.map(r =>
-      `<button data-route="${r.kind}"${r.kind === c.route ? ' data-on' : ''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${ICONS[r.kind === 'auto' ? 'phone' : r.kind]}</svg>${NAMES[r.kind]}${r.kind === c.route ? ' ✓' : ''}</button>`).join('') + '</div>')
+      `<button data-route="${r.kind.replace(/"/g, '&quot;')}"${r.kind === c.route ? ' data-on' : ''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${ICONS[icon(r.kind)]}</svg>${label(c, r.kind)}${r.kind === c.route ? ' ✓' : ''}</button>`).join('') + '</div>')
     if (c.view && !c.view.isConnected) media.appendChild(c.view)
     c.ui.onclick = e => {
       const a = e.target.dataset.a
@@ -307,55 +310,80 @@
   }
 
   // ---- Where the other voice plays ----
-  const NAMES = { earpiece: 'Earpiece', speaker: 'Speaker', bluetooth: 'Bluetooth', wired: 'Headphones', auto: 'Phone' }
+  const NAMES = { earpiece: 'Earpiece', speaker: 'Speaker', loud: 'Louder', bluetooth: 'Bluetooth', wired: 'Headphones', auto: 'Phone auto' }
   const kindOf = label => /bluetooth|airpods|buds/i.test(label) ? 'bluetooth' : /earpiece|receiver/i.test(label) ? 'earpiece'
     : /wired|headphone|headset/i.test(label) ? 'wired' : /speaker/i.test(label) ? 'speaker' : ''
   const findRoutes = async c => {
     const all = await navigator.mediaDevices.enumerateDevices()
-    const list = (kind, how) => all.filter(d => d.kind === kind && d.deviceId !== 'default' && kindOf(d.label))
-      .map(d => ({ kind: kindOf(d.label), id: d.deviceId, how }))
-      .filter((r, i, a) => a.findIndex(x => x.kind === r.kind) === i)
-    // Android Chrome lists its call routes as microphones: picking one moves the sound too.
-    const mics = list('audioinput', 'mic')
-    if (mics.some(r => r.kind === 'earpiece' || /speakerphone/i.test(all.find(d => d.deviceId === r.id).label))) return mics
-    const outs = c.audio.setSinkId ? list('audiooutput', 'sink') : []
-    if (outs.length > 1) return outs
-    // iPhone: iOS owns earpiece and Bluetooth; the page can only add a louder speaker mode.
-    return [{ kind: 'auto' }, { kind: 'speaker', how: 'boost' }]
+    const real = kind => all.filter(d => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+    // Android Chrome has no output choice. The call device (sound and mic together) follows the microphone picked.
+    const mics = real('audioinput')
+    if (mics.some(d => /speakerphone|earpiece/i.test(d.label)))
+      return mics.map(d => ({ kind: kindOf(d.label), id: d.deviceId, how: 'android' })).filter(r => r.kind)
+    // Real output selection, where the browser has it. Unrecognised devices keep their own name.
+    const outs = c.audio.setSinkId ? real('audiooutput').filter(d => d.label) : []
+    if (outs.length) return [{ kind: 'auto', id: '', how: 'sink' },
+      ...outs.map(d => ({ kind: kindOf(d.label) || 'out:' + d.deviceId, id: d.deviceId, how: 'sink', name: d.label }))]
+    // Otherwise (iPhone) the system owns the route. "Louder" only raises volume.
+    return [{ kind: 'auto' }, { kind: 'loud', how: 'boost' }]
   }
+  // The new microphone is opened before the old one is closed, so a failure changes nothing.
   const switchMic = async (c, id) => {
-    const sender = c.pc?.getSenders().find(x => x.track?.kind === 'audio')
-    c.raw.getAudioTracks().forEach(t => { t.stop(); c.raw.removeTrack(t) })
-    const get = audio => navigator.mediaDevices.getUserMedia({ audio })
-    const fresh = await get({ deviceId: { exact: id }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }).catch(() => get(true))
+    const fresh = await navigator.mediaDevices.getUserMedia({ audio: { ...AUDIO, deviceId: { exact: id } } })
     const track = fresh.getAudioTracks()[0]
-    if (call !== c) return track.stop()
-    track.enabled = !c.muted
+    const used = track.getSettings?.().deviceId
+    try {
+      if (call !== c) throw new Error('ended')
+      if (used && used !== id) throw new Error('other device')
+      track.enabled = !c.muted
+      await c.pc?.getSenders().find(x => x.track?.kind === 'audio')?.replaceTrack(track)
+    } catch (e) { track.stop(); throw e }
+    c.raw.getAudioTracks().forEach(t => { c.raw.removeTrack(t); t.stop() })
     c.raw.addTrack(track)
-    await sender?.replaceTrack(track)
   }
   const route = async (c, kind) => {
     const r = c.routes?.find(x => x.kind === kind)
     if (!r || c.routing) return
     c.routing = true
     try {
-      if (r.how === 'mic') await switchMic(c, r.id)
+      if (r.how === 'android') await switchMic(c, r.id)
       if (r.how === 'sink') await c.audio.setSinkId(r.id)
       if (r.how === 'boost' ? !c.speaker : c.speaker) await speaker()
       c.route = r.how === 'boost' && !c.speaker ? 'auto' : kind
-      note('audio route ' + c.route + ' ' + (r.how || ''))
-    } catch (e) { note('audio route failed ' + e?.name) } finally { c.routing = false; if (call === c) show() }
+      note('audio route ' + c.route.split(':')[0] + ' ' + (r.how || ''))
+    } catch (e) {
+      // Keep showing what was really in use.
+      c.route ||= 'auto'
+      note('audio route failed ' + (e?.name || '') + ' ' + kind.split(':')[0])
+    } finally { c.routing = false; if (call === c) show() }
   }
   const best = list => ['bluetooth', 'wired', 'earpiece', 'auto'].find(k => list.some(r => r.kind === k))
   // Notices headphones being connected or removed. Only a lost route changes by itself.
   const checkRoutes = async c => {
     if (call !== c || !c.routes || c.routing) return
     const list = await findRoutes(c)
-    const before = c.routes.map(r => r.kind + r.id).join()
+    const key = l => l.map(r => r.kind + r.id).join()
+    const changed = key(c.routes) !== key(list)
     c.routes = list
-    const lost = !list.some(r => r.kind === c.route) || c.raw?.getAudioTracks()[0]?.readyState === 'ended'
-    if (lost) await route(c, list.some(r => r.kind === c.route) ? c.route : best(list))
-    else if (before !== list.map(r => r.kind + r.id).join()) show()
+    const gone = c.route !== 'auto' && !list.some(r => r.kind === c.route)
+    const dead = c.raw?.getAudioTracks()[0]?.readyState === 'ended'
+    if (gone || dead) {
+      const next = gone ? best(list) : c.route
+      if (next && list.find(r => r.kind === next)?.how) await route(c, next)
+      else { c.route = 'auto'; await c.audio.setSinkId?.('').catch(() => {}) }
+      // A removed headset can end the microphone; never leave the call without one.
+      const mic = c.raw?.getAudioTracks()[0]
+      if (call === c && (!mic || mic.readyState === 'ended')) await replaceDeadMic(c).catch(() => note('mic lost'))
+    }
+    if (changed && call === c) show()
+  }
+  const replaceDeadMic = async c => {
+    const track = (await navigator.mediaDevices.getUserMedia({ audio: AUDIO })).getAudioTracks()[0]
+    if (call !== c) return track.stop()
+    track.enabled = !c.muted
+    await c.pc?.getSenders().find(x => x.track?.kind === 'audio' || !x.track)?.replaceTrack(track)
+    c.raw.getAudioTracks().forEach(t => c.raw.removeTrack(t))
+    c.raw.addTrack(track)
   }
 
   const open = async () => {
@@ -368,7 +396,9 @@
     c.routes = await findRoutes(c).catch(() => [])
     await route(c, best(c.routes))
     if (call !== c) throw new Error('ended')
-    c.routeTimer = setInterval(() => checkRoutes(c).catch(() => {}), 2000)
+    c.watch = () => checkRoutes(c).catch(() => {})
+    c.routeTimer = setInterval(c.watch, 2000)
+    navigator.mediaDevices.addEventListener?.('devicechange', c.watch)
     if (c.video) preview(c)
   }
 
@@ -526,6 +556,7 @@
     clearInterval(c.timer)
     c.pc?.close()
     clearInterval(c.routeTimer)
+    navigator.mediaDevices?.removeEventListener?.('devicechange', c.watch)
     c.mic?.getTracks().forEach(t => t.stop())
     c.raw?.getTracks().forEach(t => t.stop())
     cancelAnimationFrame(c.raf)
