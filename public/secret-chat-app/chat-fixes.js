@@ -144,6 +144,7 @@
   const resume = c => {
     if (c.lost) { c.lost = Date.now(); c.tried = 0 }
     connect()
+    if (c.linked) setTimeout(() => { if (call === c) send('check') }, 1500)
     if (c.audio?.paused) play(c)
     c.ui?.querySelectorAll('video').forEach(v => v.play().catch(() => {}))
     c.watch?.()
@@ -189,6 +190,7 @@
 .vc-bar button.red{width:calc(111*var(--u));height:calc(111*var(--u));border-radius:50%;background:#ff3040}
 .vc-bar button.red svg{width:calc(74*var(--u));height:calc(74*var(--u))}
 .vc button *{pointer-events:none}
+.vc.incoming .vc-head>*{pointer-events:auto;cursor:pointer}
 .vc-over{position:absolute;left:0;right:0;bottom:calc(max(calc(67*var(--u)),env(safe-area-inset-bottom)) + 190*var(--u));z-index:4;display:flex;flex-direction:column;align-items:center;gap:8px}
 .vc-over button{display:flex;align-items:center;gap:10px;min-width:190px;border:0;border-radius:22px;padding:13px 18px;background:rgba(38,38,38,.86);color:#fff;font-size:15px}
 .vc-over button.green{justify-content:center;background:#2fb457}.vc-over button[data-on]{background:#fff;color:#222}
@@ -237,7 +239,7 @@
       guard()
     }
     const video = c.myCam || c.theirCam
-    c.ui.className = 'vc' + (video ? ' video' : '') + (c.theirCam && c.since ? ' theirs' : '') + (c.flash && !c.back && c.myCam ? ' flash' : '') + (c.since ? ' live' : '')
+    c.ui.className = 'vc' + (c.state === 'incoming' ? ' incoming' : '') + (video ? ' video' : '') + (c.theirCam && c.since ? ' theirs' : '') + (c.flash && !c.back && c.myCam ? ' flash' : '') + (c.since ? ' live' : '')
     const [media, , , , over, bar] = c.ui.children
     const btn = (a, x, name, label, cls = '') => `<button class="${cls}" data-a="${a}" aria-label="${label}" style="left:${x / 951 * 100}%">${svg(name)}</button>`
     const out = c.route === 'speaker' || c.route === 'loud' ? 'speaker' : c.route === 'bluetooth' || c.route === 'wired' ? c.route : 'quiet'
@@ -245,14 +247,14 @@
       btn('mute', 346, c.muted ? 'muteOff' : 'mute', c.muted ? 'Unmute' : 'Mute') +
       btn('output', 605, out, 'Audio output') + btn('end', 865, 'hang', 'End call', 'red')
     const row = (attr, name, text, on, cls = '') => `<button class="${cls}" ${attr}${on ? ' data-on' : ''}>${svg(name, 20)}${text}</button>`
-    over.innerHTML = c.state === 'incoming' ? row('data-a="accept"', 'phone', 'Accept', 0, 'green') : c.silent ? row('data-a="hear"', 'speaker', 'Tap to hear', 0, 'green') : ''
+    over.innerHTML = c.state === 'incoming' && c.peer !== 'habiba' ? row('data-a="accept"', 'phone', 'Accept', 0, 'green') : c.silent ? row('data-a="hear"', 'speaker', 'Tap to hear', 0, 'green') : ''
     if (c.picker && c.routes) over.innerHTML += c.routes.map(r => row(`data-route="${r.kind.replace(/"/g, '&quot;')}"`, icon(r.kind), label(c, r.kind) + (r.kind === c.route ? ' ✓' : ''), r.kind === c.route)).join('')
     if (c.more) over.innerHTML += c.myCam ? row('data-a="flip"', 'flip', 'Flip camera') + (c.back ? '' : row('data-a="flash"', 'flash', 'Flash', c.flash)) : row('', 'camera', 'Turn the camera on for more')
     if (c.view && !c.view.isConnected) media.appendChild(c.view)
     if (c.view) c.view.style.display = c.myCam ? '' : 'none'
     c.ui.onclick = e => {
-      const a = e.target.dataset.a
-      if (a === 'accept') accept().catch(fail)
+      const a = e.target.dataset.a || (c.state === 'incoming' && c.peer === 'habiba' && e.target.closest('.vc-head') ? 'accept' : '')
+      if (a === 'accept' && c.state === 'incoming') accept().catch(fail)
       if (a === 'end') { send(c.state === 'incoming' ? 'decline' : 'end'); finish() }
       if (a === 'hear') c.audio?.play().then(() => { c.silent = false; show() }).catch(() => {})
       if (a === 'mute') { c.muted = !c.muted; c.mic?.getAudioTracks().forEach(t => { t.enabled = !c.muted }); show() }
@@ -506,6 +508,8 @@
     call.timer = setInterval(() => {
       const c = call
       if (!c) return
+      if (c.lost && Date.now() - c.beatAt > 5000) c.lost = Date.now()
+      c.beatAt = Date.now()
       tick()
       if (c.linked && c.raw && ++c.beat % 3 === 0) send('cam', { on: c.myCam })
       watch(c).catch(() => {})
@@ -630,10 +634,12 @@
     note('speaker ' + (c.speaker ? 'on' : 'off'))
   }
 
+  const ended = new Set()
   const finish = (stay) => {
     const c = call
     if (!c) return
     call = null
+    ended.add(c.id)
     clearInterval(c.timer)
     c.pc?.close()
     clearInterval(c.routeTimer)
@@ -658,6 +664,7 @@
     note('error ' + err?.name + ' ' + err?.message)
     const denied = err?.name === 'NotAllowedError'
     send('end'); finish(true)
+    setTimeout(goHome)
     alert(denied ? 'Please allow the microphone and camera to make calls.' : err?.name === 'NotFoundError' ? 'No microphone or camera was found on this phone.' : err?.name === 'NotReadableError' ? 'The microphone or camera is being used by another app. Close it and try again.' : !navigator.mediaDevices ? 'This browser does not support calls.' : `The call could not connect. (${err?.name}: ${err?.message})`)
   }
   // Switching apps must not end a call; only really closing the page does.
@@ -671,6 +678,8 @@
       if (call?.id === m.id && call.state === 'incoming' && (m.type === 'accept' || m.type === 'decline')) finish(true)
       return
     }
+    // Only a phone that really had this call, and has ended it, answers.
+    if (m.type === 'check' && ended.has(m.id)) return send('end', { id: m.id })
     if (m.type === 'ring') {
       if (call?.id === m.id) return
       // Both pressed call at once: one side answers the other.
