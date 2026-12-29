@@ -1,11 +1,7 @@
-// Online dot + last-active line in the chat header.
-// Reads the heartbeat the app already writes to push_presence.
+// Online dot + last-active line in the chat header, pushed live from Cloudflare.
 (() => {
-  const URL_ = 'https://thcorbmxxnverahxtvox.supabase.co/rest/v1/rpc/get_chat_presence'
-  const KEY = 'sb_publishable_Dc14G2ScgyzgEZw-5GjAIA_00aXfi41'
-  const EVERY_MS = 1000
-  let state = null, who = null, fetchedAt = 0, busy = false
-
+  const LIVE = 'wss://chat-presence.faizmus30.workers.dev'
+  let state = null, who = null, all = null
   const css = document.createElement('style')
   css.textContent = `
     .ig-profile{position:relative;gap:8px;padding-left:0;padding-right:0}
@@ -30,24 +26,6 @@
     return `Last active ${days} ${days === 1 ? 'day' : 'days'} ago`
   }
 
-  // Own 1-second heartbeat, so silence is noticed quickly by the other phone.
-  let sid
-  try { sid = localStorage.getItem('pr-sid') } catch {}
-  if (!sid) {
-    sid = 'pr-' + Math.random().toString(36).slice(2, 12)
-    try { localStorage.setItem('pr-sid', sid) } catch {}
-  }
-  function beat(active) {
-    const other = document.querySelector('.ig-profile .ig-avatar')?.dataset.who || who
-    if (!other || !navigator.onLine) return
-    fetch(URL_.replace('get_chat_presence', 'set_push_presence'), {
-      method: 'POST', keepalive: true,
-      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_session_id: sid, p_persona: other === 'faizan' ? 'habiba' : 'faizan', p_foreground: active }),
-    }).catch(() => {})
-  }
-  const here = () => document.visibilityState === 'visible' && document.hasFocus() && !!document.querySelector('.ig-profile')
-
   function render() {
     const btn = document.querySelector('.ig-profile')
     if (!btn) return
@@ -57,7 +35,7 @@
     let line = btn.querySelector('.pr-status')
     let dot = btn.querySelector('.pr-dot')
     // Never show a stale "Online": hide everything if we stopped hearing back.
-    if (!state || avatar.dataset.who !== who || !navigator.onLine || Date.now() - fetchedAt > 4000) {
+    if (!state || avatar.dataset.who !== who || !navigator.onLine) {
       line?.remove(); dot?.remove(); btn.removeAttribute('data-presence')
       return
     }
@@ -73,36 +51,50 @@
     } else dot?.remove()
   }
 
-  async function check() {
-    const avatar = document.querySelector('.ig-profile .ig-avatar')
-    if (!avatar || document.visibilityState !== 'visible' || busy) return
-    const person = avatar.dataset.who
-    busy = true
-    who = who ?? person
-    try {
-      const res = await fetch(URL_, {
-        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout?.(4000),
-        headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_persona: person }),
-      })
-      if (!res.ok) return
-      state = await res.json(); who = person; fetchedAt = Date.now()
-    } catch { /* offline: retry on the next tick */ }
-    finally { busy = false }
+  const here = () => document.visibilityState === 'visible' && !!document.querySelector('.ig-profile')
+  let ws = null, heard = 0, sentHere = null, tried = 0
+  const pick = () => {
+    who = document.querySelector('.ig-profile .ig-avatar')?.dataset.who || who
+    state = all?.[who] || null
     render()
+  }
+  const drop = () => { const old = ws; ws = null; all = null; sentHere = null; try { old?.close() } catch {} pick() }
+  function tell() {
+    if (ws?.readyState !== 1 || sentHere === null || sentHere === here()) return
+    sentHere = here()
+    ws.send(JSON.stringify({ here: sentHere }))
+  }
+  function connect() {
+    const other = document.querySelector('.ig-profile .ig-avatar')?.dataset.who
+    const token = window.chatToken?.()
+    if (ws || !other || !token || !here() || !navigator.onLine || Date.now() - tried < 1000) return
+    tried = heard = Date.now()
+    const sock = ws = new WebSocket(LIVE)
+    sock.onopen = () => { sentHere = here(); sock.send(JSON.stringify({ token, who: other === 'faizan' ? 'habiba' : 'faizan', here: sentHere })) }
+    sock.onmessage = e => {
+      if (ws !== sock) return
+      heard = Date.now()
+      if (e.data !== 'o') { all = JSON.parse(e.data); pick() }
+    }
+    sock.onclose = () => { if (ws === sock) drop() }
   }
 
   // Check as soon as the header appears or switches person.
   let shown = null
   new MutationObserver(() => {
     const p = document.querySelector('.ig-profile .ig-avatar')
-    if (p !== shown) { shown = p; if (p) { render(); check() } }
+    if (p !== shown) { shown = p; if (p) connect(); tell(); pick() }
   }).observe(document.body, { childList: true, subtree: true })
-  setInterval(() => { if (here()) beat(true); render(); check() }, EVERY_MS)
-  for (const e of ['blur', 'pagehide']) window.addEventListener(e, () => beat(false))
-  document.addEventListener('visibilitychange', () => beat(here()))
-  for (const e of ['focus', 'online']) window.addEventListener(e, () => beat(here()))
-  window.addEventListener('offline', render)
-  for (const e of ['focus', 'online', 'pageshow']) window.addEventListener(e, check)
-  document.addEventListener('visibilitychange', check)
+  // A tiny ping each second notices a lost signal on either phone.
+  setInterval(() => {
+    if (ws && Date.now() - heard > 3500) drop()
+    connect(); tell()
+    if (ws?.readyState === 1 && here()) ws.send('p')
+    render()
+  }, 1000)
+  // Connect the moment the login is ready, without waiting for the next ping.
+  setInterval(connect, 200)
+  for (const e of ['pagehide', 'offline']) window.addEventListener(e, drop)
+  document.addEventListener('visibilitychange', () => { tell(); connect() })
+  for (const e of ['focus', 'online', 'pageshow']) window.addEventListener(e, () => { tell(); connect() })
 })()

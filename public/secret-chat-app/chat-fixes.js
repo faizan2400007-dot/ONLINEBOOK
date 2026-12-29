@@ -96,6 +96,7 @@
   let downSince = 0, queue = Promise.resolve()
   let token = null, client = null, channel = null, ready = false, call = null, why = '', starting = false
 
+  window.chatToken = () => token
   // Reuse the chat's own login: note the token it sends to the database.
   const realFetch = window.fetch
   window.fetch = function (input, init) {
