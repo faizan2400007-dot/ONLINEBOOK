@@ -17,7 +17,18 @@ export function SecretChatOverlay() {
   // Browser / hardware back, forward and restored-from-cache pages must never
   // reveal the chat. Back closes it; forward and bfcache restores keep it shut.
   useEffect(() => {
-    const onPop = () => forceCloseChat()
+    const onPop = () => {
+      // A back swipe during a call must not tear the call down.
+      try {
+        if ((frameRef.current?.contentWindow as (Window & { onCall?: () => boolean }) | null | undefined)?.onCall?.()) {
+          window.history.pushState({ __chatGuard: true }, '', window.location.href)
+          return
+        }
+      } catch {
+        /* frame unavailable */
+      }
+      forceCloseChat()
+    }
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) forceCloseChat()
     }
