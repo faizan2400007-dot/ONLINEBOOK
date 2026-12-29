@@ -224,8 +224,8 @@
   const icon = kind => ICONS[kind] ? kind : kind === 'auto' ? 'phone' : 'speaker'
   const label = (c, kind) => NAMES[kind] || (c.routes?.find(r => r.kind === kind)?.name || 'Device').replace(/[<>&"]/g, '').slice(0, 24)
   const svg = (name, size) => `<svg viewBox="0 0 24 24" ${size ? `width="${size}" height="${size}" ` : ''}fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${ICONS[name]}</svg>`
-  // Calls from Habiba are shown to me as Eva. This changes only what is drawn.
-  const person = c => c.peer === 'habiba' ? { name: '𝓔𝓿𝓪', photo: EVA_PHOTO } : { name: nameOf(c.peer).replace(/[<>&]/g, ''), photo: '' }
+  // On Habiba's phone the other side of a call is shown as Eva. This changes only what is drawn.
+  const person = c => c.peer === 'faizan' ? { name: '𝓔𝓿𝓪', photo: EVA_PHOTO } : { name: nameOf(c.peer).replace(/[<>&]/g, ''), photo: '' }
   const show = () => {
     const c = call
     if (!c) return
@@ -247,13 +247,13 @@
       btn('mute', 346, c.muted ? 'muteOff' : 'mute', c.muted ? 'Unmute' : 'Mute') +
       btn('output', 605, out, 'Audio output') + btn('end', 865, 'hang', 'End call', 'red')
     const row = (attr, name, text, on, cls = '') => `<button class="${cls}" ${attr}${on ? ' data-on' : ''}>${svg(name, 20)}${text}</button>`
-    over.innerHTML = c.state === 'incoming' && c.peer !== 'habiba' ? row('data-a="accept"', 'phone', 'Accept', 0, 'green') : c.silent ? row('data-a="hear"', 'speaker', 'Tap to hear', 0, 'green') : ''
+    over.innerHTML = c.state === 'incoming' ? row('data-a="accept"', 'phone', 'Accept', 0, 'green') : c.silent ? row('data-a="hear"', 'speaker', 'Tap to hear', 0, 'green') : ''
     if (c.picker && c.routes) over.innerHTML += c.routes.map(r => row(`data-route="${r.kind.replace(/"/g, '&quot;')}"`, icon(r.kind), label(c, r.kind) + (r.kind === c.route ? ' ✓' : ''), r.kind === c.route)).join('')
     if (c.more) over.innerHTML += c.myCam ? row('data-a="flip"', 'flip', 'Flip camera') + (c.back ? '' : row('data-a="flash"', 'flash', 'Flash', c.flash)) : row('', 'camera', 'Turn the camera on for more')
     if (c.view && !c.view.isConnected) media.appendChild(c.view)
     if (c.view) c.view.style.display = c.myCam ? '' : 'none'
     c.ui.onclick = e => {
-      const a = e.target.dataset.a || (c.state === 'incoming' && c.peer === 'habiba' && e.target.closest('.vc-head') ? 'accept' : '')
+      const a = e.target.dataset.a || (c.state === 'incoming' && c.peer === 'faizan' && e.target.closest('.vc-head') ? 'accept' : '')
       if (a === 'accept' && c.state === 'incoming') accept().catch(fail)
       if (a === 'end') { send(c.state === 'incoming' ? 'decline' : 'end'); finish() }
       if (a === 'hear') c.audio?.play().then(() => { c.silent = false; show() }).catch(() => {})
