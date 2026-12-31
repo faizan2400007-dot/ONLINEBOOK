@@ -45,6 +45,8 @@
     })
   })
 
+  const isFast = () => localStorage.getItem('cm-fast') !== '0'
+
   // ---- quality choice ----
   const ask = files => new Promise(resolve => {
     const total = files.reduce((n, f) => n + f.size, 0)
@@ -57,6 +59,11 @@
       sheet.appendChild(b)
     }
     sheet.appendChild(el('div', '', `Send ${files.length > 1 ? files.length + ' items' : files[0].type.startsWith('video') ? 'video' : 'photo'} (${mb(total)})`))
+    const fast = el('button', '')
+    const paint = () => { fast.textContent = isFast() ? '⚡ Fast upload: ON' : '⚡ Fast upload: OFF'; fast.appendChild(el('small', '', 'Sends several pieces at once. Faster on many connections; uses more of your data speed.')) }
+    fast.onclick = () => { localStorage.setItem('cm-fast', isFast() ? '0' : '1'); paint() }
+    paint()
+    sheet.appendChild(fast)
     option('Full quality', 'The original file. Uses more data; some videos may not play on every phone.', 'full')
     option('Smaller size', 'Faster to send and plays on more phones.', 'small')
     option('Cancel', '', null, 'cancel')
@@ -126,10 +133,14 @@
     x.open(method, url)
     x.setRequestHeader('authorization', 'Bearer ' + token)
     if (type) x.setRequestHeader('content-type', type)
-    if (progress) x.upload.onprogress = e => progress(e.loaded)
-    x.timeout = 180000
+    let idle
+    const watch = () => { clearTimeout(idle); idle = setTimeout(() => x.abort(), 90000) }
+    x.upload.onprogress = e => { watch(); progress?.(e.loaded) }
+    x.onabort = () => reject(new Error('connection'))
+    x.onloadend = () => clearTimeout(idle)
+    watch()
     x.onload = () => x.status < 300 ? resolve(x.responseText) : reject(new Error('server ' + x.status))
-    x.onerror = x.ontimeout = () => reject(new Error('connection'))
+    x.onerror = () => reject(new Error('connection'))
     x.send(body)
   })
   const visible = () => document.hidden ? new Promise(r => document.addEventListener('visibilitychange', r, { once: true })) : null
@@ -143,7 +154,9 @@
           await new Promise(ok => setTimeout(ok, 1000 * 2 ** i))
         }
       }
-      if (!r || !await choose(r, 'Sending paused. Check the internet.', [['Retry', true], ['Cancel', false]])) throw new Error('cancelled')
+      if (!r) throw new Error('cancelled')
+      r.asking ||= choose(r, 'Sending paused. Check the internet.', [['Retry', true], ['Cancel', false]]).finally(() => { r.asking = null })
+      if (!await r.asking) throw new Error('cancelled')
     }
   }
   const upload = async (key, body, type, getToken) => {
@@ -162,12 +175,20 @@
         }))
       } else {
         const { uploadId } = JSON.parse(await attempt(r, async () => send('POST', url + '?action=create&size=' + body.size, null, await getToken(), type)))
-        const parts = []
-        for (let i = 0; i * PART < body.size; i++) {
-          const piece = body.slice(i * PART, (i + 1) * PART)
-          const done = await attempt(r, async () => send('PUT', `${url}?part=${i + 1}&uploadId=${encodeURIComponent(uploadId)}`, piece, await getToken(), null, n => show(i * PART + n)))
-          parts.push(JSON.parse(done))
+        const parts = [], sent = [], count = Math.ceil(body.size / PART)
+        let next = 0, failed = null
+        const worker = async () => {
+          while (next < count && !failed) {
+            const i = next++, piece = body.slice(i * PART, (i + 1) * PART)
+            const loaded = n => { sent[i] = n; show(sent.reduce((a, b) => a + (b || 0), 0)) }
+            try {
+              parts[i] = JSON.parse(await attempt(r, async () => send('PUT', `${url}?part=${i + 1}&uploadId=${encodeURIComponent(uploadId)}`, piece, await getToken(), null, loaded)))
+              loaded(piece.size)
+            } catch (e) { failed = e }
+          }
         }
+        await Promise.all(Array.from({ length: Math.min(isFast() ? 4 : 1, count) }, worker))
+        if (failed) throw failed
         await attempt(r, async () => send('POST', `${url}?action=complete&uploadId=${encodeURIComponent(uploadId)}`, JSON.stringify(parts), await getToken(), 'application/json'))
       }
       return { error: null }
