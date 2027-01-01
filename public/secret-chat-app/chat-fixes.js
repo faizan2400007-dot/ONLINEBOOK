@@ -38,7 +38,8 @@
   }).observe(document.body, { childList: true, subtree: true })
 
   // 3. Keyboard open: fit the chat into the visible area, so the message box stays above the keyboard.
-  const vv = window.visualViewport
+  let vv = window.visualViewport
+  try { if (window.parent !== window && window.parent.visualViewport) vv = window.parent.visualViewport } catch {}
   const style = document.createElement('style')
   style.textContent = 'html.kb-open .ig-root{top:var(--kb-top)!important;bottom:auto!important;height:var(--kb-height)!important}' +
     'html.kb-open .ig-composer-wrap{padding-bottom:8px!important}'
@@ -58,6 +59,7 @@
   const settle = () => [0, 60, 180, 350, 600].forEach(ms => setTimeout(fit, ms))
   vv?.addEventListener('resize', fit)
   vv?.addEventListener('scroll', fit)
+  window.addEventListener('pagehide', () => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit) })
   document.addEventListener('focusin', settle)
   document.addEventListener('focusout', settle) // the keyboard's tick arrow ends here
   document.addEventListener('click', e => { if (e.target.closest?.('.ig-send')) settle() }, true)
